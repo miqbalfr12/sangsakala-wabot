@@ -34,7 +34,16 @@ client.on("ready", () => {
  console.log("WhatsApp Client sudah SIAP dan TERHUBUNG!");
 });
 
+const API_KEY = process.env.WABOT_API_KEY || "SANGSAKALA_RAHASIA_123";
+
 app.post("/webhook-kirim", async (req, res) => {
+  const apiKey = req.headers["x-api-key"];
+  
+  if (apiKey !== API_KEY) {
+    console.warn(`[Security] Unauthorized access attempt with IP: ${req.ip}`);
+    return res.status(401).json({ success: false, error: "Unauthorized: Invalid API Key" });
+  }
+
   const {nomor, pesan, file} = req.body;
 
   if (!nomor || !pesan) {
