@@ -2,11 +2,12 @@ const {Client, LocalAuth, MessageMedia} = require("whatsapp-web.js");
 const qrcode = require("qrcode-terminal");
 const express = require("express");
 
+const PORT = process.env.PORT || 3000;
 const app = express();
+
 app.use(express.json({ limit: '50mb' })); 
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-const PORT = 3000;
 
 const client = new Client({
  authStrategy: new LocalAuth(),
@@ -41,26 +42,34 @@ app.post("/webhook-kirim", async (req, res) => {
  }
 
  try {
-  let cleanNumber = nomor.toString().replace(/\D/g, "");
+   let chatId = "";
+   let inputNomor = nomor.toString().trim();
+
+   // Cek apakah ini ID Grup (berakhiran @g.us)
+   if (inputNomor.endsWith("@g.us")) {
+     chatId = inputNomor;
+     // Catatan: isRegisteredUser biasanya gagal untuk grup, jadi kita skip pengecekan
+   } else {
+     let cleanNumber = inputNomor.replace(/\D/g, "");
   if (cleanNumber.startsWith("0")) {
    cleanNumber = "62" + cleanNumber.slice(1);
   }
-
-  const chatId = cleanNumber + "@c.us";
+     chatId = cleanNumber + "@c.us";
 
   const isRegistered = await client.isRegisteredUser(chatId);
   if (!isRegistered) {
     console.log("[Peringatan] Nomor " + cleanNumber + " tidak terdaftar di WhatsApp.");
     return res.status(404).json({ success: false, error: "Nomor tidak terdaftar di WhatsApp." });
   }
+   }
 
   if (file && file.data) {
     const media = new MessageMedia(file.mimetype, file.data, file.filename || "document.pdf");
     await client.sendMessage(chatId, media, { caption: pesan });
-    console.log("[Berhasil] Pesan dan File terkirim ke " + cleanNumber);
+     console.log("[Berhasil] Pesan dan File terkirim ke " + chatId);
   } else {
     await client.sendMessage(chatId, pesan);
-    console.log("[Berhasil] Pesan terkirim ke " + cleanNumber);
+     console.log("[Berhasil] Pesan terkirim ke " + chatId);
   }
 
   return res.status(200).json({success: true, message: "Pesan berhasil dikirim!"});
