@@ -35,13 +35,13 @@ client.on("ready", () => {
 });
 
 app.post("/webhook-kirim", async (req, res) => {
- const {nomor, pesan, file} = req.body;
+  const {nomor, pesan, file} = req.body;
 
- if (!nomor || !pesan) {
-  return res.status(400).json({success: false, error: "Nomor dan pesan wajib diisi!"});
- }
+  if (!nomor || !pesan) {
+   return res.status(400).json({success: false, error: "Nomor dan pesan wajib diisi!"});
+  }
 
- try {
+  try {
    let chatId = "";
    let inputNomor = nomor.toString().trim();
 
@@ -51,28 +51,28 @@ app.post("/webhook-kirim", async (req, res) => {
      // Catatan: isRegisteredUser biasanya gagal untuk grup, jadi kita skip pengecekan
    } else {
      let cleanNumber = inputNomor.replace(/\D/g, "");
-  if (cleanNumber.startsWith("0")) {
-   cleanNumber = "62" + cleanNumber.slice(1);
-  }
+     if (cleanNumber.startsWith("0")) {
+      cleanNumber = "62" + cleanNumber.slice(1);
+     }
      chatId = cleanNumber + "@c.us";
 
-  const isRegistered = await client.isRegisteredUser(chatId);
-  if (!isRegistered) {
-    console.log("[Peringatan] Nomor " + cleanNumber + " tidak terdaftar di WhatsApp.");
-    return res.status(404).json({ success: false, error: "Nomor tidak terdaftar di WhatsApp." });
-  }
+     const isRegistered = await client.isRegisteredUser(chatId);
+     if (!isRegistered) {
+       console.log("[Peringatan] Nomor " + cleanNumber + " tidak terdaftar di WhatsApp.");
+       return res.status(404).json({ success: false, error: "Nomor tidak terdaftar di WhatsApp." });
+     }
    }
 
-  if (file && file.data) {
-    const media = new MessageMedia(file.mimetype, file.data, file.filename || "document.pdf");
-    await client.sendMessage(chatId, media, { caption: pesan });
+   if (file && file.data) {
+     const media = new MessageMedia(file.mimetype, file.data, file.filename || "document.pdf");
+     await client.sendMessage(chatId, media, { caption: pesan });
      console.log("[Berhasil] Pesan dan File terkirim ke " + chatId);
-  } else {
-    await client.sendMessage(chatId, pesan);
+   } else {
+     await client.sendMessage(chatId, pesan);
      console.log("[Berhasil] Pesan terkirim ke " + chatId);
-  }
+   }
 
-  return res.status(200).json({success: true, message: "Pesan berhasil dikirim!"});
+   return res.status(200).json({success: true, message: "Pesan berhasil dikirim!"});
  } catch (error) {
   console.error("[Error] Gagal mengirim pesan:", error.message);
   return res.status(500).json({success: false, error: error.message});
