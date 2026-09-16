@@ -37,17 +37,25 @@ client.on("ready", () => {
 
 client.on("message_create", async (msg) => {
   try {
-    if (msg.body && msg.body.trim().toLowerCase() === "!wagid") {
-      const chat = await msg.getChat();
-      if (chat.isGroup) {
-        console.log(`[WAG ID] Permintaan WAG ID di grup "${chat.name}" (${chat.id._serialized})`);
-        await msg.reply(chat.id._serialized);
+    if (!msg.body) return;
+    const text = msg.body.trim().toLowerCase();
+    const chatId = msg.fromMe ? msg.to : msg.from;
+
+    if (!chatId) return;
+
+    if (text === "!ping") {
+      console.log(`[Ping] Menerima !ping dari ${chatId}`);
+      await client.sendMessage(chatId, "pong 🏓");
+    } else if (text === "!wagid") {
+      if (chatId.endsWith("@g.us")) {
+        console.log(`[WAG ID] Menerima !wagid dari grup ${chatId}`);
+        await client.sendMessage(chatId, chatId);
       } else {
-        await msg.reply("Perintah !wagid hanya dapat digunakan di dalam grup WhatsApp.");
+        await client.sendMessage(chatId, "Perintah !wagid hanya dapat digunakan di dalam grup WhatsApp.");
       }
     }
   } catch (error) {
-    console.error("[Error] Gagal memproses perintah !wagid:", error.message);
+    console.error("[Error] Gagal memproses pesan:", error);
   }
 });
 
