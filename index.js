@@ -13,6 +13,7 @@ const client = new Client({
  authStrategy: new LocalAuth(),
  puppeteer: {
   handleSIGINT: false,
+  protocolTimeout: 180000,
   args: [
    "--no-sandbox",
    "--disable-setuid-sandbox",
@@ -32,6 +33,22 @@ client.on("qr", (qr) => {
 
 client.on("ready", () => {
  console.log("WhatsApp Client sudah SIAP dan TERHUBUNG!");
+});
+
+client.on("message_create", async (msg) => {
+  try {
+    if (msg.body && msg.body.trim().toLowerCase() === "!wagid") {
+      const chat = await msg.getChat();
+      if (chat.isGroup) {
+        console.log(`[WAG ID] Permintaan WAG ID di grup "${chat.name}" (${chat.id._serialized})`);
+        await msg.reply(chat.id._serialized);
+      } else {
+        await msg.reply("Perintah !wagid hanya dapat digunakan di dalam grup WhatsApp.");
+      }
+    }
+  } catch (error) {
+    console.error("[Error] Gagal memproses perintah !wagid:", error.message);
+  }
 });
 
 const API_KEY = process.env.WABOT_API_KEY || "SANGSAKALA_RAHASIA_123";
