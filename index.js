@@ -61,56 +61,72 @@ client.on("message_create", async (msg) => {
 
 const API_KEY = process.env.WABOT_API_KEY || "SANGSAKALA_RAHASIA_123";
 
+function getLogTime() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
 app.post("/webhook-kirim", async (req, res) => {
+  const time = getLogTime();
   const apiKey = req.headers["x-api-key"];
   
   if (apiKey !== API_KEY) {
-    console.warn(`[Security] Unauthorized access attempt with IP: ${req.ip}`);
+    console.warn(`[${time}][Security] Unauthorized access attempt with IP: ${req.ip}`);
     return res.status(401).json({ success: false, error: "Unauthorized: Invalid API Key" });
   }
 
   const {nomor, pesan, file} = req.body;
 
   if (!nomor || !pesan) {
-   return res.status(400).json({success: false, error: "Nomor dan pesan wajib diisi!"});
+    return res.status(400).json({success: false, error: "Nomor dan pesan wajib diisi!"});
   }
 
+  const jenisPost = file && file.data ? `FILE/DOKUMEN (${file.filename || "file.pdf"})` : "TEKS";
+  console.log(`[${time}][POST /webhook-kirim] Jenis: ${jenisPost} | Ke: ${nomor}`);
+
   try {
-   let chatId = "";
-   let inputNomor = nomor.toString().trim();
+    let chatId = "";
+    let inputNomor = nomor.toString().trim();
 
-   // Cek apakah ini ID Grup (berakhiran @g.us)
-   if (inputNomor.endsWith("@g.us")) {
-     chatId = inputNomor;
-     // Catatan: isRegisteredUser biasanya gagal untuk grup, jadi kita skip pengecekan
-   } else {
-     let cleanNumber = inputNomor.replace(/\D/g, "");
-     if (cleanNumber.startsWith("0")) {
-      cleanNumber = "62" + cleanNumber.slice(1);
-     }
-     chatId = cleanNumber + "@c.us";
+    // Cek apakah ini ID Grup (berakhiran @g.us)
+    if (inputNomor.endsWith("@g.us")) {
+      chatId = inputNomor;
+    } else {
+      let cleanNumber = inputNomor.replace(/\D/g, "");
+      if (cleanNumber.startsWith("0")) {
+        cleanNumber = "62" + cleanNumber.slice(1);
+      }
+      chatId = cleanNumber + "@c.us";
 
-     const isRegistered = await client.isRegisteredUser(chatId);
-     if (!isRegistered) {
-       console.log("[Peringatan] Nomor " + cleanNumber + " tidak terdaftar di WhatsApp.");
-       return res.status(404).json({ success: false, error: "Nomor tidak terdaftar di WhatsApp." });
-     }
-   }
+      // Coba verifikasi dengan getNumberId secara aman (bypass jika WhatsApp internal store memoize error)
+      try {
+        const numberId = await client.getNumberId(cleanNumber);
+        if (numberId && numberId._serialized) {
+          chatId = numberId._serialized;
+        }
+      } catch (checkErr) {
+        console.warn(`[${time}][Peringatan] Cek getNumberId dilewati karena internal WA:`, checkErr.message);
+      }
+    }
 
-   if (file && file.data) {
-     const media = new MessageMedia(file.mimetype, file.data, file.filename || "document.pdf");
-     await client.sendMessage(chatId, media, { caption: pesan });
-     console.log("[Berhasil] Pesan dan File terkirim ke " + chatId);
-   } else {
-     await client.sendMessage(chatId, pesan);
-     console.log("[Berhasil] Pesan terkirim ke " + chatId);
-   }
+    if (file && file.data) {
+      const media = new MessageMedia(file.mimetype || "application/pdf", file.data, file.filename || "document.pdf");
+      await client.sendMessage(chatId, media, { 
+        caption: pesan,
+        sendMediaAsDocument: true 
+      });
+      console.log(`[${time}][Berhasil][${jenisPost}] Terkirim ke ${chatId}`);
+    } else {
+      await client.sendMessage(chatId, pesan);
+      console.log(`[${time}][Berhasil][${jenisPost}] Terkirim ke ${chatId}`);
+    }
 
-   return res.status(200).json({success: true, message: "Pesan berhasil dikirim!"});
- } catch (error) {
-  console.error("[Error] Gagal mengirim pesan:", error.message);
-  return res.status(500).json({success: false, error: error.message});
- }
+    return res.status(200).json({success: true, message: "Pesan berhasil dikirim!"});
+  } catch (error) {
+    console.error(`[${time}][Error][${jenisPost}] Gagal mengirim pesan ke ${nomor}:`, error.message);
+    return res.status(500).json({success: false, error: error.message});
+  }
 });
 
 client.initialize();
