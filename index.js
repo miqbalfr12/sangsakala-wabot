@@ -130,6 +130,38 @@ app.post("/webhook-kirim", async (req, res) => {
   }
 });
 
+app.post("/cek-nomor", async (req, res) => {
+  const time = getLogTime();
+  const apiKey = req.headers["x-api-key"];
+  
+  if (apiKey !== API_KEY) {
+    return res.status(401).json({ success: false, error: "Unauthorized" });
+  }
+
+  const { nomor } = req.body;
+  if (!nomor) {
+    return res.status(400).json({ success: false, error: "Nomor wajib diisi!" });
+  }
+
+  try {
+    let inputNomor = nomor.toString().trim();
+    let cleanNumber = inputNomor.replace(/\D/g, "");
+    if (cleanNumber.startsWith("0")) {
+      cleanNumber = "62" + cleanNumber.slice(1);
+    }
+
+    const numberId = await client.getNumberId(cleanNumber);
+    if (numberId && numberId._serialized) {
+      return res.status(200).json({ success: true, valid: true, number: numberId._serialized });
+    } else {
+      return res.status(200).json({ success: true, valid: false, message: "Nomor tidak terdaftar di WhatsApp." });
+    }
+  } catch (error) {
+    console.error(`[${time}][Error] Gagal mengecek nomor ${nomor}:`, error.message);
+    return res.status(500).json({ success: false, valid: false, error: error.message });
+  }
+});
+
 client.initialize();
 app.listen(PORT, () => {
  console.log("Server API berjalan lokal di http://localhost:" + PORT);
