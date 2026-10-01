@@ -4,9 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.1] - 2026-10-01
+### Fixed
+- fix(chore): remove Byte Order Mark (BOM) from `package.json` to guarantee clean JSON parsing across runtime tools.
+
 ## [2.6.0] - 2026-10-01
-### Changed
-- feat(log): implementasi winston logging system
+### Added
+- feat(log): implement Winston logging system for WhatsApp bot gateway with stream capture and daily rotation.
 
 ## [2.5.8] - 2026-10-01
 ### Added
@@ -14,5 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Direct notification delivery to WhatsApp groups and individual recipients via `whatsapp-web.js`.
 - Automated deployment reporting integration for `deploy.ps1` to WAG DEPLOY NOTIFICATION.
 - Multi-format webhook support (`/webhook-kirim`, `/cek-nomor`, `/webhook/github`).
+- GitHub webhook handler with rich formatted notifications for push, PR, and release events.
 - Strict zero-emoji policy compliance for Discord-style plain-text notification formatting.
+- Dynamic command listeners (`!wagid`, `!ping`) and automated group ID resolution.
 - HTTP `/health` diagnostic endpoint with dynamic package version.
+
+### Fixed & Refactored
+- Modularized GitHub webhook handler into `github-webhook.js` with strict WhatsApp templates.
+- Safe phone number resolution and post type logging.
