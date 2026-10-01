@@ -35,8 +35,9 @@ Berdasarkan `AGENTS.md` dan dokumentasi sistem: proses ini berjalan dengan nama 
 |:---|:---|:---|
 | `PORT` | `3000` (baris 5) | Port HTTP Express |
 | `WABOT_API_KEY` | `"SANGSAKALA_RAHASIA_123"` | API Key untuk otorisasi inbound request dari `sangsakala-api` |
+| `GITHUB_NOTIF_TARGET` | `"120363432450781594@g.us"` | Target default WAG log project GitHub |
+| `GITHUB_WEBHOOK_SECRET` | `""` (opsional) | Secret key HMAC SHA-256 untuk verifikasi request GitHub Webhook |
 
----
 
 ## 🗂️ 2. Struktur Folder & Tanggung Jawab File
 
@@ -205,9 +206,37 @@ sequenceDiagram
     end
 ```
 
+### 3.4 Alur GitHub Webhook Receiver — `POST /webhook/github` & `POST /webhook/github/:to`
+
+Endpoint ini menangani notifikasi otomatis aktivitas repositori GitHub langsung ke WhatsApp Group atau nomor pribadi:
+
+```mermaid
+sequenceDiagram
+    participant GH as GitHub Server (Webhooks)
+    participant Express as POST /webhook/github (Express)
+    participant Sec as verifyGitHubSignature (HMAC SHA-256)
+    participant Fmt as formatGitHubMessage
+    participant WWJS as whatsapp-web.js Client
+    participant WAG as WhatsApp Group [LOG] Update Project
+
+    GH->>Express: POST /webhook/github (Header: x-github-event, x-hub-signature-256)
+    Express->>Sec: Verifikasi HMAC SHA-256 (jika GITHUB_WEBHOOK_SECRET ada)
+    alt Signature Tidak Cocok
+        Sec-->>Express: Gagal
+        Express-->>GH: 401 Unauthorized
+    else Signature Valid / No Secret
+        Express-->>GH: 200 OK (Cepat, cegah GitHub 10s timeout)
+        Express->>Fmt: formatGitHubMessage(event, body)
+        Note over Fmt: Parse push, ping, PR, release, issues, workflow_run, dll.
+        Express->>WWJS: client.sendMessage(targetChatId, formattedText)
+        WWJS->>WAG: Broadcast pesan notifikasi ke WAG 120363432450781594@g.us
+    end
+```
+
 ---
 
-### 3.4 Format Pesan yang Didukung
+### 3.5 Format Pesan yang Didukung
+
 
 | Format | Kondisi Trigger | Cara Kerja | Use Case di Sangsakala |
 |:---|:---|:---|:---|
