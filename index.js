@@ -269,41 +269,38 @@ function formatGitHubMessage(event, body) {
 
     // Branch baru atau Push commit biasa
     const isNewBranch = isBranch && body.created;
-    const forceText = body.forced ? " (FORCE PUSH)" : "";
-    const titleText = isNewBranch 
-      ? `*GITHUB: NEW BRANCH${forceText}*` 
-      : `*GITHUB: PUSH${forceText}*`;
-
+    const forceText = body.forced ? " `(FORCE PUSH)`" : "";
     const commits = body.commits || [];
+    const countText = isNewBranch 
+      ? `new branch created` 
+      : `${commits.length} new commit${commits.length > 1 ? "s" : ""}`;
+
     let lines = [];
-    lines.push(titleText);
-    lines.push(`> *Repository:* ${repoName}`);
-    lines.push(`> *Branch:* ${targetName}`);
+    lines.push(`*_[${repoName}:${targetName}]_* \`${countText}\`${forceText}`);
     lines.push(`> *Pusher:* ${sender}`);
-    lines.push(`> *Total Commits:* ${commits.length}`);
 
     if (commits.length > 0) {
-      lines.push(`>`);
-      lines.push(`> *Commits:*`);
+      lines.push(``);
+      lines.push(`*Commits:*`);
       const maxCommits = 7;
       const displayCommits = commits.slice(0, maxCommits);
       displayCommits.forEach((c) => {
         const shortHash = c.id ? c.id.substring(0, 7) : "";
         const commitMsg = (c.message || "").split("\n")[0];
-        lines.push(`> - \`${shortHash}\` ${commitMsg}`);
+        lines.push(`*[\`${shortHash}\`]* \`${commitMsg}\``);
         if (c.url) {
-          lines.push(`>   ${c.url}`);
+          lines.push(`> _Commit:_ ${c.url}`);
         }
       });
       if (commits.length > maxCommits) {
-        lines.push(`> - _...dan ${commits.length - maxCommits} commit lainnya._`);
+        lines.push(`_...dan ${commits.length - maxCommits} commit lainnya._`);
       }
     }
 
     if (body.compare) {
-      lines.push(`>`);
-      lines.push(`> *Compare:*`);
-      lines.push(`> ${body.compare}`);
+      lines.push(``);
+      lines.push(`*Diff Perubahan:*`);
+      lines.push(`> _Compare:_ ${body.compare}`);
     }
 
     return lines.join("\n");
