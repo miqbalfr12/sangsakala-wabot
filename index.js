@@ -218,18 +218,19 @@ function verifyGitHubSignature(req) {
 }
 
 function formatGitHubMessage(event, body) {
-  const repoName = body.repository?.full_name || body.repository?.name || "Unknown Repo";
+  const repoName = body.repository?.name || body.repository?.full_name || "Repository";
+  const repoFullName = body.repository?.full_name || repoName;
   const repoUrl = body.repository?.html_url || "";
-  const sender = body.sender?.login || body.pusher?.name || "GitHub User";
+  const sender = body.sender?.login || body.pusher?.name || "GitHub";
 
-  // 1. PING EVENT (Saat webhook pertama kali dipasang atau ditekan Ping)
+  // 1. PING EVENT
   if (event === "ping") {
-    const zen = body.zen ? `\n💬 _"${body.zen}"_` : "";
+    const zen = body.zen ? `\n> _"${body.zen}"_` : "";
     return (
-      `🏓 *[GITHUB WEBHOOK PING]*\n` +
-      `📦 *Repository:* ${repoName}\n` +
-      `👤 *Sender:* ${sender}\n` +
-      `✅ _Webhook berhasil terhubung ke Sangsakala Bot!_${zen}`
+      `*GITHUB: PING*\n` +
+      `> *Repository:* ${repoFullName}\n` +
+      `> *User:* ${sender}\n` +
+      `> *Status:* Webhook connected${zen}`
     );
   }
 
@@ -238,68 +239,74 @@ function formatGitHubMessage(event, body) {
     const ref = body.ref || "";
     const isTag = ref.startsWith("refs/tags/");
     const isBranch = ref.startsWith("refs/heads/");
-    const targetRef = isTag 
-      ? `🏷️ Tag: ${ref.replace("refs/tags/", "")}` 
+    const targetName = isTag 
+      ? ref.replace("refs/tags/", "") 
       : isBranch 
-        ? `🌿 Branch: ${ref.replace("refs/heads/", "")}` 
-        : `Ref: ${ref}`;
+        ? ref.replace("refs/heads/", "") 
+        : ref;
 
-    // Tag atau branch dihapus
+    // Branch atau tag dihapus
     if (body.deleted) {
+      const typeLabel = isTag ? "Tag" : "Branch";
       return (
-        `🗑️ *[GITHUB PUSH - DELETED]*\n` +
-        `📦 *Repo:* ${repoName}\n` +
-        `🔖 *Target:* ${targetRef}\n` +
-        `👤 *By:* ${sender}`
+        `*GITHUB: ${typeLabel.toUpperCase()} DELETED*\n` +
+        `> *Repository:* ${repoName}\n` +
+        `> *${typeLabel}:* ${targetName}\n` +
+        `> *User:* ${sender}`
       );
     }
 
     // Tag baru dibuat
     if (isTag && body.created) {
-      const tagCommit = body.head_commit?.message || "New tag created";
+      const tagMsg = body.head_commit?.message ? `\n> *Message:* ${body.head_commit.message.split("\n")[0]}` : "";
       return (
-        `🏷️ *[GITHUB NEW TAG]*\n` +
-        `📦 *Repo:* ${repoName}\n` +
-        `🔖 *Tag:* ${ref.replace("refs/tags/", "")}\n` +
-        `👤 *By:* ${sender}\n` +
-        `📝 *Note:* ${tagCommit}`
+        `*GITHUB: NEW TAG*\n` +
+        `> *Repository:* ${repoName}\n` +
+        `> *Tag:* ${targetName}\n` +
+        `> *User:* ${sender}${tagMsg}`
       );
     }
 
-    // Branch baru dibuat
+    // Branch baru atau Push commit biasa
     const isNewBranch = isBranch && body.created;
-    const forced = body.forced ? " ⚠️ _(FORCE PUSH)_" : "";
-    const titleTag = isNewBranch ? `🌱 *[GITHUB NEW BRANCH]*${forced}` : `🚀 *[GITHUB NEW PUSH]*${forced}`;
+    const forceText = body.forced ? " (FORCE PUSH)" : "";
+    const titleText = isNewBranch 
+      ? `*GITHUB: NEW BRANCH${forceText}*` 
+      : `*GITHUB: PUSH${forceText}*`;
 
     const commits = body.commits || [];
-    let msg = `${titleTag}\n`;
-    msg += `📦 *Repo:* ${repoName}\n`;
-    msg += `🔖 *${targetRef}*\n`;
-    msg += `👤 *Pusher:* ${sender}\n`;
-    msg += `🔢 *Total Commits:* ${commits.length}\n`;
+    let lines = [];
+    lines.push(titleText);
+    lines.push(`> *Repository:* ${repoName}`);
+    lines.push(`> *Branch:* ${targetName}`);
+    lines.push(`> *Pusher:* ${sender}`);
+    lines.push(`> *Total Commits:* ${commits.length}`);
 
     if (commits.length > 0) {
-      msg += `\n📝 *Daftar Commit:*\n`;
-      // Tampilkan maksimal 7 commit agar tidak banjir spam di WAG
+      lines.push(`>`);
+      lines.push(`> *Commits:*`);
       const maxCommits = 7;
       const displayCommits = commits.slice(0, maxCommits);
       displayCommits.forEach((c) => {
         const shortHash = c.id ? c.id.substring(0, 7) : "";
-        const commitMsg = (c.message || "").split("\n")[0]; // Ambil baris pertama
-        const author = c.author?.name || sender;
-        const commitUrl = c.url ? `\n   🔗 ${c.url}` : "";
-        msg += `• [\`${shortHash}\`] ${commitMsg} _(${author})_${commitUrl}\n`;
+        const commitMsg = (c.message || "").split("\n")[0];
+        lines.push(`> - \`${shortHash}\` ${commitMsg}`);
+        if (c.url) {
+          lines.push(`>   ${c.url}`);
+        }
       });
       if (commits.length > maxCommits) {
-        msg += `_...dan ${commits.length - maxCommits} commit lainnya._\n`;
+        lines.push(`> - _...dan ${commits.length - maxCommits} commit lainnya._`);
       }
     }
 
     if (body.compare) {
-      msg += `\n🔍 *Compare:* ${body.compare}`;
+      lines.push(`>`);
+      lines.push(`> *Compare:*`);
+      lines.push(`> ${body.compare}`);
     }
 
-    return msg;
+    return lines.join("\n");
   }
 
   // 3. PULL REQUEST EVENT
@@ -309,16 +316,20 @@ function formatGitHubMessage(event, body) {
     const prTitle = pr.title || "";
     const prNum = pr.number || body.number || "";
     const prUrl = pr.html_url || "";
-    const merged = pr.merged ? " *(MERGED)*" : "";
+    const mergedStatus = pr.merged ? " (MERGED)" : "";
 
-    return (
-      `🔀 *[GITHUB PULL REQUEST: ${action}${merged}]*\n` +
-      `📦 *Repo:* ${repoName}\n` +
-      `📌 *PR #${prNum}:* ${prTitle}\n` +
-      `👤 *User:* ${sender}\n` +
-      `🌿 *Branch:* ${pr.head?.ref || "?"} ➔ ${pr.base?.ref || "?"}\n` +
-      `🔗 *URL:* ${prUrl}`
-    );
+    let lines = [];
+    lines.push(`*GITHUB: PULL REQUEST ${action}${mergedStatus}*`);
+    lines.push(`> *Repository:* ${repoName}`);
+    lines.push(`> *PR #${prNum}:* ${prTitle}`);
+    lines.push(`> *User:* ${sender}`);
+    if (pr.head?.ref && pr.base?.ref) {
+      lines.push(`> *Branch:* ${pr.head.ref} -> ${pr.base.ref}`);
+    }
+    if (prUrl) {
+      lines.push(`> *URL:* ${prUrl}`);
+    }
+    return lines.join("\n");
   }
 
   // 4. RELEASE EVENT
@@ -327,16 +338,17 @@ function formatGitHubMessage(event, body) {
     const release = body.release || {};
     const tagName = release.tag_name || "";
     const relName = release.name || tagName;
-    const isPrerelease = release.prerelease ? " _(Pre-release)_" : "";
 
-    return (
-      `🎉 *[GITHUB RELEASE: ${action}]*${isPrerelease}\n` +
-      `📦 *Repo:* ${repoName}\n` +
-      `🏷️ *Tag:* ${tagName}\n` +
-      `📢 *Name:* ${relName}\n` +
-      `👤 *By:* ${sender}\n` +
-      `🔗 *URL:* ${release.html_url || repoUrl}`
-    );
+    let lines = [];
+    lines.push(`*GITHUB: RELEASE ${action}*`);
+    lines.push(`> *Repository:* ${repoName}`);
+    lines.push(`> *Tag:* ${tagName}`);
+    lines.push(`> *Release:* ${relName}`);
+    lines.push(`> *User:* ${sender}`);
+    if (release.html_url) {
+      lines.push(`> *URL:* ${release.html_url}`);
+    }
+    return lines.join("\n");
   }
 
   // 5. ISSUES EVENT
@@ -344,40 +356,44 @@ function formatGitHubMessage(event, body) {
     const action = (body.action || "").toUpperCase();
     const issue = body.issue || {};
 
-    return (
-      `🐞 *[GITHUB ISSUE: ${action}]*\n` +
-      `📦 *Repo:* ${repoName}\n` +
-      `📌 *Issue #${issue.number}:* ${issue.title || ""}\n` +
-      `👤 *By:* ${sender}\n` +
-      `🔗 *URL:* ${issue.html_url || ""}`
-    );
+    let lines = [];
+    lines.push(`*GITHUB: ISSUE ${action}*`);
+    lines.push(`> *Repository:* ${repoName}`);
+    lines.push(`> *Issue #${issue.number}:* ${issue.title || ""}`);
+    lines.push(`> *User:* ${sender}`);
+    if (issue.html_url) {
+      lines.push(`> *URL:* ${issue.html_url}`);
+    }
+    return lines.join("\n");
   }
 
   // 6. WORKFLOW RUN (CI/CD)
   if (event === "workflow_run") {
     const run = body.workflow_run || {};
     const conclusion = run.conclusion ? run.conclusion.toUpperCase() : (run.status || "").toUpperCase();
-    const icon = conclusion === "SUCCESS" ? "✅" : conclusion === "FAILURE" ? "❌" : "⚙️";
 
-    return (
-      `${icon} *[GITHUB ACTIONS: ${conclusion}]*\n` +
-      `📦 *Repo:* ${repoName}\n` +
-      `⚡ *Workflow:* ${run.name || "Action"}\n` +
-      `🌿 *Branch:* ${run.head_branch || ""}\n` +
-      `👤 *Triggered by:* ${sender}\n` +
-      `🔗 *Run URL:* ${run.html_url || ""}`
-    );
+    let lines = [];
+    lines.push(`*GITHUB: WORKFLOW ${conclusion}*`);
+    lines.push(`> *Repository:* ${repoName}`);
+    lines.push(`> *Workflow:* ${run.name || "Action"}`);
+    lines.push(`> *Branch:* ${run.head_branch || "-"}`);
+    lines.push(`> *Triggered by:* ${sender}`);
+    if (run.html_url) {
+      lines.push(`> *URL:* ${run.html_url}`);
+    }
+    return lines.join("\n");
   }
 
-  // 7. GENERIC FALLBACK UNTUK EVENT LAINNYA
+  // 7. GENERIC FALLBACK
   return (
-    `🔔 *[GITHUB EVENT: ${event.toUpperCase()}]*\n` +
-    `📦 *Repo:* ${repoName}\n` +
-    `👤 *Sender:* ${sender}\n` +
-    `ℹ️ Action: ${body.action || "triggered"}\n` +
-    `🔗 *URL:* ${repoUrl}`
+    `*GITHUB: ${event.toUpperCase()}*\n` +
+    `> *Repository:* ${repoFullName}\n` +
+    `> *User:* ${sender}\n` +
+    `> *Action:* ${body.action || "triggered"}\n` +
+    `> *URL:* ${repoUrl}`
   );
 }
+
 
 // Endpoint fleksibel: POST /webhook/github atau POST /webhook/github/:to
 // Jika :to tidak diisi, default menggunakan GITHUB_DEFAULT_TARGET (grup [LOG] Update Project Github)
