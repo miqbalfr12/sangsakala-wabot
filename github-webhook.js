@@ -17,8 +17,7 @@ function formatGitHubMessage(event, body) {
   if (event === "ping") {
     let lines = [];
     lines.push(`*_[${repoName}]_* \`Github Ping!\``);
-    lines.push(`*Status:*`);
-    lines.push(`> \`Webhook connected\``);
+    lines.push(`> *Status:* \`Webhook connected\``);
     if (body.zen) {
       lines.push(`> _"${cleanText(body.zen)}"_`);
     }
@@ -35,8 +34,8 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}:${cleanRef}]_* \`${countText}\``);
-    lines.push(`*Pusher:*`);
-    lines.push(`> ${sender}`);
+    lines.push(`> *Pusher:* ${sender}`);
+
 
     if (commits.length > 0) {
       lines.push(``);
