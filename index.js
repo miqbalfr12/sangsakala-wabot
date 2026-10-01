@@ -4,6 +4,7 @@ const express = require("express");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const pkg = require("./package.json");
 
 // Load .env file natively if present (tanpa external dependency dotenv)
 const envPath = path.join(__dirname, ".env");
@@ -26,6 +27,16 @@ if (fs.existsSync(envPath)) {
 
 const PORT = process.env.PORT || 3000;
 const app = express();
+
+// Diagnostic & Health Check Endpoint
+app.get(["/", "/health"], (req, res) => {
+  res.json({
+    status: "ok",
+    service: "sangsakala-wabot",
+    version: pkg.version,
+    timestamp: new Date().toISOString()
+  });
+});
 
 
 
