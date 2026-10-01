@@ -4,7 +4,8 @@ const express = require("express");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const pkg = require("./package.json");
+const pkg = require('./package.json');
+const logger = require('./logger');
 
 // Load .env file natively if present (tanpa external dependency dotenv)
 const envPath = path.join(__dirname, ".env");
@@ -70,12 +71,12 @@ const client = new Client({
 });
 
 client.on("qr", (qr) => {
- console.log("=== SCAN QR CODE DI BAWAH INI ===");
+ logger.info("=== SCAN QR CODE DI BAWAH INI ===");
  qrcode.generate(qr, {small: true});
 });
 
 client.on("ready", () => {
- console.log("WhatsApp Client sudah SIAP dan TERHUBUNG!");
+ logger.info("WhatsApp Client sudah SIAP dan TERHUBUNG!");
 });
 
 client.on("message_create", async (msg) => {
@@ -87,18 +88,18 @@ client.on("message_create", async (msg) => {
     if (!chatId) return;
 
     if (text === "!ping") {
-      console.log(`[Ping] Menerima !ping dari ${chatId}`);
+      logger.info(`[Ping] Menerima !ping dari ${chatId}`);
       await client.sendMessage(chatId, "pong 🏓");
     } else if (text === "!wagid") {
       if (chatId.endsWith("@g.us")) {
-        console.log(`[WAG ID] Menerima !wagid dari grup ${chatId}`);
+        logger.info(`[WAG ID] Menerima !wagid dari grup ${chatId}`);
         await client.sendMessage(chatId, chatId);
       } else {
         await client.sendMessage(chatId, "Perintah !wagid hanya dapat digunakan di dalam grup WhatsApp.");
       }
     }
   } catch (error) {
-    console.error("[Error] Gagal memproses pesan:", error);
+    logger.error("[Error] Gagal memproses pesan:", error);
   }
 });
 
@@ -126,7 +127,7 @@ app.post("/webhook-kirim", async (req, res) => {
   }
 
   const jenisPost = file && file.data ? `FILE/DOKUMEN (${file.filename || "file.pdf"})` : "TEKS";
-  console.log(`[${time}][POST /webhook-kirim] Jenis: ${jenisPost} | Ke: ${nomor}`);
+  logger.info(`[${time}][POST /webhook-kirim] Jenis: ${jenisPost} | Ke: ${nomor}`);
 
   try {
     let chatId = "";
@@ -159,15 +160,15 @@ app.post("/webhook-kirim", async (req, res) => {
         caption: pesan,
         sendMediaAsDocument: true 
       });
-      console.log(`[${time}][Berhasil][${jenisPost}] Terkirim ke ${chatId}`);
+      logger.info(`[${time}][Berhasil][${jenisPost}] Terkirim ke ${chatId}`);
     } else {
       await client.sendMessage(chatId, pesan);
-      console.log(`[${time}][Berhasil][${jenisPost}] Terkirim ke ${chatId}`);
+      logger.info(`[${time}][Berhasil][${jenisPost}] Terkirim ke ${chatId}`);
     }
 
     return res.status(200).json({success: true, message: "Pesan berhasil dikirim!"});
   } catch (error) {
-    console.error(`[${time}][Error][${jenisPost}] Gagal mengirim pesan ke ${nomor}:`, error.message);
+    logger.error(`[${time}][Error][${jenisPost}] Gagal mengirim pesan ke ${nomor}:`, error.message);
     return res.status(500).json({success: false, error: error.message});
   }
 });
@@ -199,7 +200,7 @@ app.post("/cek-nomor", async (req, res) => {
       return res.status(200).json({ success: true, valid: false, message: "Nomor tidak terdaftar di WhatsApp." });
     }
   } catch (error) {
-    console.error(`[${time}][Error] Gagal mengecek nomor ${nomor}:`, error.message);
+    logger.error(`[${time}][Error] Gagal mengecek nomor ${nomor}:`, error.message);
     return res.status(500).json({ success: false, valid: false, error: error.message });
   }
 });
@@ -213,5 +214,6 @@ app.post(["/webhook/github", "/webhook/github/:to"], createGitHubWebhookHandler(
 
 client.initialize();
 app.listen(PORT, () => {
- console.log("Server API berjalan lokal di http://localhost:" + PORT);
+ logger.info("Server API berjalan lokal di http://localhost:" + PORT);
 });
+
