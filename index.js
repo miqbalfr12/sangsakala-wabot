@@ -367,7 +367,118 @@ function formatGitHubMessage(event, body) {
     return lines.join("\n");
   }
 
-  // 6. WORKFLOW RUN (CI/CD)
+  // 6. ISSUE COMMENT & PR COMMENT
+  if (event === "issue_comment") {
+    const action = (body.action || "").toUpperCase();
+    const issue = body.issue || {};
+    const comment = body.comment || {};
+    const isPR = !!issue.pull_request;
+    const typeLabel = isPR ? "PR COMMENT" : "ISSUE COMMENT";
+    const commentSnippet = (comment.body || "").split("\n")[0];
+
+    let lines = [];
+    lines.push(`*GITHUB: ${typeLabel} ${action}*`);
+    lines.push(`> *Repository:* ${repoName}`);
+    lines.push(`> *#${issue.number}:* ${issue.title || ""}`);
+    lines.push(`> *User:* ${sender}`);
+    if (commentSnippet) {
+      lines.push(`> *Comment:* ${commentSnippet}`);
+    }
+    if (comment.html_url || issue.html_url) {
+      lines.push(`> *URL:* ${comment.html_url || issue.html_url}`);
+    }
+    return lines.join("\n");
+  }
+
+  // 7. COMMIT COMMENT
+  if (event === "commit_comment") {
+    const action = (body.action || "").toUpperCase();
+    const comment = body.comment || {};
+    const shortCommit = comment.commit_id ? comment.commit_id.substring(0, 7) : "";
+    const commentSnippet = (comment.body || "").split("\n")[0];
+
+    let lines = [];
+    lines.push(`*GITHUB: COMMIT COMMENT ${action}*`);
+    lines.push(`> *Repository:* ${repoName}`);
+    if (shortCommit) {
+      lines.push(`> *Commit:* \`${shortCommit}\``);
+    }
+    lines.push(`> *User:* ${sender}`);
+    if (commentSnippet) {
+      lines.push(`> *Comment:* ${commentSnippet}`);
+    }
+    if (comment.html_url) {
+      lines.push(`> *URL:* ${comment.html_url}`);
+    }
+    return lines.join("\n");
+  }
+
+  // 8. PULL REQUEST REVIEW
+  if (event === "pull_request_review") {
+    const action = (body.action || "").toUpperCase();
+    const pr = body.pull_request || {};
+    const review = body.review || {};
+    const state = (review.state || "").toUpperCase();
+
+    let lines = [];
+    lines.push(`*GITHUB: PR REVIEW ${action} (${state})*`);
+    lines.push(`> *Repository:* ${repoName}`);
+    lines.push(`> *PR #${pr.number}:* ${pr.title || ""}`);
+    lines.push(`> *Reviewer:* ${sender}`);
+    if (review.html_url || pr.html_url) {
+      lines.push(`> *URL:* ${review.html_url || pr.html_url}`);
+    }
+    return lines.join("\n");
+  }
+
+  // 9. CREATE EVENT (Branch / Tag via API or UI)
+  if (event === "create") {
+    const refType = (body.ref_type || "").toUpperCase();
+    const refName = body.ref || "";
+
+    let lines = [];
+    lines.push(`*GITHUB: CREATED ${refType}*`);
+    lines.push(`> *Repository:* ${repoName}`);
+    lines.push(`> *${body.ref_type || "Ref"}:* ${refName}`);
+    lines.push(`> *User:* ${sender}`);
+    return lines.join("\n");
+  }
+
+  // 10. DELETE EVENT (Branch / Tag via API or UI)
+  if (event === "delete") {
+    const refType = (body.ref_type || "").toUpperCase();
+    const refName = body.ref || "";
+
+    let lines = [];
+    lines.push(`*GITHUB: DELETED ${refType}*`);
+    lines.push(`> *Repository:* ${repoName}`);
+    lines.push(`> *${body.ref_type || "Ref"}:* ${refName}`);
+    lines.push(`> *User:* ${sender}`);
+    return lines.join("\n");
+  }
+
+  // 11. STAR / WATCH EVENT
+  if (event === "watch") {
+    const action = (body.action || "").toUpperCase();
+    return (
+      `*GITHUB: STARRED (${action})*\n` +
+      `> *Repository:* ${repoFullName}\n` +
+      `> *User:* ${sender}`
+    );
+  }
+
+  // 12. FORK EVENT
+  if (event === "fork") {
+    const forkee = body.forkee || {};
+    return (
+      `*GITHUB: FORKED*\n` +
+      `> *Repository:* ${repoFullName}\n` +
+      `> *Fork:* ${forkee.full_name || "Fork"}\n` +
+      `> *User:* ${sender}`
+    );
+  }
+
+  // 13. WORKFLOW RUN (CI/CD)
   if (event === "workflow_run") {
     const run = body.workflow_run || {};
     const conclusion = run.conclusion ? run.conclusion.toUpperCase() : (run.status || "").toUpperCase();
@@ -384,14 +495,18 @@ function formatGitHubMessage(event, body) {
     return lines.join("\n");
   }
 
-  // 7. GENERIC FALLBACK
-  return (
-    `*GITHUB: ${event.toUpperCase()}*\n` +
-    `> *Repository:* ${repoFullName}\n` +
-    `> *User:* ${sender}\n` +
-    `> *Action:* ${body.action || "triggered"}\n` +
-    `> *URL:* ${repoUrl}`
-  );
+  // 14. GENERIC FALLBACK (Menangani segala event tak terduga lainnya)
+  let lines = [];
+  lines.push(`*GITHUB: ${event.toUpperCase()}*`);
+  lines.push(`> *Repository:* ${repoFullName}`);
+  lines.push(`> *User:* ${sender}`);
+  if (body.action) {
+    lines.push(`> *Action:* ${body.action}`);
+  }
+  if (repoUrl) {
+    lines.push(`> *URL:* ${repoUrl}`);
+  }
+  return lines.join("\n");
 }
 
 
