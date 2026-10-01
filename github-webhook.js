@@ -17,7 +17,11 @@ function formatGitHubMessage(event, body) {
   if (event === "ping") {
     let lines = [];
     lines.push(`*_[${repoName}]_* \`Github Ping!\``);
-    lines.push(`> *Status:* \`Webhook connected\``);
+    lines.push(`*Status:*`);
+    lines.push(`> \`Webhook connected\``);
+    if (body.zen) {
+      lines.push(`> _"${cleanText(body.zen)}"_`);
+    }
     return lines.join("\n");
   }
 
@@ -31,7 +35,8 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}:${cleanRef}]_* \`${countText}\``);
-    lines.push(`> *Pusher:* ${sender}`);
+    lines.push(`*Pusher:*`);
+    lines.push(`> ${sender}`);
 
     if (commits.length > 0) {
       lines.push(``);
@@ -69,10 +74,13 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}]_* \`${titleAction}\``);
-    lines.push(`> *Issue:* #${issue.number || "?"} - ${cleanText(issue.title || "")}`);
-    lines.push(`> *User:* ${sender}`);
+    lines.push(`*Issue:*`);
+    lines.push(`> #${issue.number || "?"} - ${cleanText(issue.title || "")}`);
+    lines.push(`*User:*`);
+    lines.push(`> ${sender}`);
     if (commentBody) {
-      lines.push(`> *Comment:* _${commentBody}_`);
+      lines.push(`*Comment:*`);
+      lines.push(`> _${commentBody}_`);
     }
     return lines.join("\n");
   }
@@ -96,11 +104,15 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}]_* \`${titleAction}\``);
-    lines.push(`> *PR:* #${pr.number || body.number || "?"} - ${cleanText(pr.title || "")}`);
-    lines.push(`> *User:* ${sender}`);
-    lines.push(`> *Branch:* ${headRef} -> ${baseRef}`);
+    lines.push(`*PR:*`);
+    lines.push(`> #${pr.number || body.number || "?"} - ${cleanText(pr.title || "")}`);
+    lines.push(`*User:*`);
+    lines.push(`> ${sender}`);
+    lines.push(`*Branch:*`);
+    lines.push(`> ${headRef} -> ${baseRef}`);
     if (body.comment?.body) {
-      lines.push(`> *Comment:* _${cleanText(body.comment.body)}_`);
+      lines.push(`*Comment:*`);
+      lines.push(`> _${cleanText(body.comment.body)}_`);
     }
     return lines.join("\n");
   }
@@ -113,9 +125,12 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}]_* \`Branch/Tag ${actionLabel}\``);
-    lines.push(`> *Type:* \`${refType}\``);
-    lines.push(`> *Name:* \`${refName}\``);
-    lines.push(`> *User:* ${sender}`);
+    lines.push(`*Type:*`);
+    lines.push(`> \`${refType}\``);
+    lines.push(`*Name:*`);
+    lines.push(`> \`${refName}\``);
+    lines.push(`*User:*`);
+    lines.push(`> ${sender}`);
     return lines.join("\n");
   }
 
@@ -126,9 +141,12 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}]_* \`${titleAction}\``);
-    lines.push(`> *Tag:* \`${release.tag_name || ""}\``);
-    lines.push(`> *Name:* ${cleanText(release.name || release.tag_name || "")}`);
-    lines.push(`> *User:* ${sender}`);
+    lines.push(`*Tag:*`);
+    lines.push(`> \`${release.tag_name || ""}\``);
+    lines.push(`*Name:*`);
+    lines.push(`> ${cleanText(release.name || release.tag_name || "")}`);
+    lines.push(`*User:*`);
+    lines.push(`> ${sender}`);
     return lines.join("\n");
   }
 
@@ -139,8 +157,10 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}]_* \`${titleAction}\``);
-    lines.push(`> *User:* ${sender}`);
-    lines.push(`> *Total Stars:* \`${starCount}\``);
+    lines.push(`*User:*`);
+    lines.push(`> ${sender}`);
+    lines.push(`*Total Stars:*`);
+    lines.push(`> \`${starCount}\``);
     return lines.join("\n");
   }
 
@@ -149,8 +169,10 @@ function formatGitHubMessage(event, body) {
     const forkee = body.forkee || {};
     let lines = [];
     lines.push(`*_[${repoName}]_* \`Repository Forked\``);
-    lines.push(`> *Forked by:* ${sender}`);
-    lines.push(`> *New Repo:* ${forkee.full_name || "Fork"}`);
+    lines.push(`*Forked by:*`);
+    lines.push(`> ${sender}`);
+    lines.push(`*New Repo:*`);
+    lines.push(`> ${forkee.full_name || "Fork"}`);
     return lines.join("\n");
   }
 
@@ -163,9 +185,12 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}]_* \`${titleAction}\``);
-    lines.push(`> *Name:* ${cleanText(wf.name || "Action")}`);
-    lines.push(`> *Status:* \`${status}${conclusion}\``);
-    lines.push(`> *Triggered by:* ${sender}`);
+    lines.push(`*Name:*`);
+    lines.push(`> ${cleanText(wf.name || "Action")}`);
+    lines.push(`*Status:*`);
+    lines.push(`> \`${status}${conclusion}\``);
+    lines.push(`*Triggered by:*`);
+    lines.push(`> ${sender}`);
     return lines.join("\n");
   }
 
@@ -186,9 +211,12 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}]_* \`${titleAction}\``);
-    lines.push(`> *Type:* \`${toolName}\``);
-    lines.push(`> *Severity:* \`${severity}\``);
-    lines.push(`> *Description:* ${cleanText(desc)}`);
+    lines.push(`*Type:*`);
+    lines.push(`> \`${toolName}\``);
+    lines.push(`*Severity:*`);
+    lines.push(`> \`${severity}\``);
+    lines.push(`*Description:*`);
+    lines.push(`> ${cleanText(desc)}`);
     return lines.join("\n");
   }
 
@@ -201,11 +229,14 @@ function formatGitHubMessage(event, body) {
     let lines = [];
     lines.push(`*_[${repoName}]_* \`${titleAction}\``);
     if (shortCommit) {
-      lines.push(`> *Commit:* \`${shortCommit}\``);
+      lines.push(`*Commit:*`);
+      lines.push(`> \`${shortCommit}\``);
     }
-    lines.push(`> *User:* ${sender}`);
+    lines.push(`*User:*`);
+    lines.push(`> ${sender}`);
     if (comment.body) {
-      lines.push(`> *Comment:* _${cleanText(comment.body)}_`);
+      lines.push(`*Comment:*`);
+      lines.push(`> _${cleanText(comment.body)}_`);
     }
     return lines.join("\n");
   }
@@ -217,10 +248,13 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}]_* \`${titleAction}\``);
-    lines.push(`> *Discussion:* #${disc.number || "?"} - ${cleanText(disc.title || "")}`);
-    lines.push(`> *User:* ${sender}`);
+    lines.push(`*Discussion:*`);
+    lines.push(`> #${disc.number || "?"} - ${cleanText(disc.title || "")}`);
+    lines.push(`*User:*`);
+    lines.push(`> ${sender}`);
     if (body.comment?.body) {
-      lines.push(`> *Comment:* _${cleanText(body.comment.body)}_`);
+      lines.push(`*Comment:*`);
+      lines.push(`> _${cleanText(body.comment.body)}_`);
     }
     return lines.join("\n");
   }
@@ -234,9 +268,12 @@ function formatGitHubMessage(event, body) {
 
     let lines = [];
     lines.push(`*_[${repoName}]_* \`${titleAction}\``);
-    lines.push(`> *Name:* ${cleanText(check.name || check.app?.name || "Check Suite")}`);
-    lines.push(`> *Status:* \`${status}${conclusion}\``);
-    lines.push(`> *User:* ${sender}`);
+    lines.push(`*Name:*`);
+    lines.push(`> ${cleanText(check.name || check.app?.name || "Check Suite")}`);
+    lines.push(`*Status:*`);
+    lines.push(`> \`${status}${conclusion}\``);
+    lines.push(`*User:*`);
+    lines.push(`> ${sender}`);
     return lines.join("\n");
   }
 
@@ -248,8 +285,10 @@ function formatGitHubMessage(event, body) {
 
   let lines = [];
   lines.push(`*_[${repoName}]_* \`Event: ${eventFormatted}\``);
-  lines.push(`> *Action:* \`${action || "triggered"}\``);
-  lines.push(`> *Triggered by:* ${sender}`);
+  lines.push(`*Action:*`);
+  lines.push(`> \`${action || "triggered"}\``);
+  lines.push(`*Triggered by:*`);
+  lines.push(`> ${sender}`);
   return lines.join("\n");
 }
 
