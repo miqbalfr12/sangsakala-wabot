@@ -43,7 +43,8 @@ Berdasarkan `AGENTS.md` dan dokumentasi sistem: proses ini berjalan dengan nama 
 
 ```
 sangsakala-wabot/
-├── index.js               # [SATU-SATUNYA FILE KODE] Seluruh logika ada di sini (136 baris)
+├── index.js               # Express server, WhatsApp Web client lifecycle, & route registration
+├── github-webhook.js      # Modul handler Webhook GitHub (semua event & format WhatsApp)
 ├── package.json           # Dependensi: express, whatsapp-web.js, qrcode-terminal
 ├── .gitignore             # Mengabaikan: node_modules, .wwebjs_auth/, .wwebjs_cache/, .env, dll.
 │
@@ -57,6 +58,7 @@ sangsakala-wabot/
 └── .wwebjs_cache/         # [RUNTIME — TIDAK DI-GIT] Cache build WhatsApp Web app
     └── 2.3000.1045849355.html  # WhatsApp Web SPA binary cache (590 KB — versi WA Web)
 ```
+
 
 > [!IMPORTANT]
 > **Monofile Architecture**: Sama seperti `sangsakala-socket`, seluruh logika `sangsakala-wabot` terkonsentrasi dalam **satu file** (136 baris). Ini adalah pola yang tepat untuk service dengan satu tanggung jawab tunggal: menerima webhook → kirim pesan WA.
