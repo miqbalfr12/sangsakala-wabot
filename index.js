@@ -225,13 +225,13 @@ function formatGitHubMessage(event, body) {
 
   // 1. PING EVENT
   if (event === "ping") {
-    const zen = body.zen ? `\n> _"${body.zen}"_` : "";
-    return (
-      `*GITHUB: PING*\n` +
-      `> *Repository:* ${repoFullName}\n` +
-      `> *User:* ${sender}\n` +
-      `> *Status:* Webhook connected${zen}`
-    );
+    let lines = [];
+    lines.push(`*_[${repoFullName}]_* \`Github Ping!\``);
+    lines.push(`> *Status:* \`Webhook connected\``);
+    if (body.zen) {
+      lines.push(`> _"${body.zen}"_`);
+    }
+    return lines.join("\n");
   }
 
   // 2. PUSH EVENT
@@ -528,7 +528,8 @@ app.post(["/webhook/github", "/webhook/github/:to"], async (req, res) => {
     return res.status(400).json({ success: false, error: "Empty webhook payload" });
   }
 
-  const messageText = formatGitHubMessage(event, req.body);
+  const formatted = formatGitHubMessage(event, req.body);
+  const messageText = `${formatted}\n_Sangsakala Wabot_`;
 
   // Normalisasi recipient ID (grup @g.us atau nomor pribadi @c.us)
   let targetChatId = targetRecipient;
