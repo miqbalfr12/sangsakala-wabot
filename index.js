@@ -370,7 +370,7 @@ app.post("/webhook-kirim", async (req, res) => {
       // Coba verifikasi dengan getNumberId secara aman (bypass jika WhatsApp internal store memoize error)
       try {
         const numberId = await client.getNumberId(cleanNumber);
-        if (numberId && numberId._serialized) {
+        if (numberId && numberId._serialized && !numberId._serialized.endsWith("@lid")) {
           chatId = numberId._serialized;
         }
       } catch (checkErr) {
