@@ -41,18 +41,23 @@ const RESTRICTED_GROUPS = getList("WABOT_RESTRICTED_GROUPS");
 const AI_API_KEY = process.env.AI_API_KEY || "";
 let currentAiModelAlias = process.env.AI_MODEL_NAME || "flash";
 
-async function generateContent(modelName, text) {
+async function generateContent(modelName, text, isSuperadmin) {
   return new Promise((resolve, reject) => {
-    // Sanitize input untuk command line (menghindari shell injection ringan)
     const safeText = text.replace(/'/g, "'\\''");
-    // Jalankan agy secara headless. Kita pakai --dangerously-skip-permissions 
-    // karena input ini hanya bisa diakses oleh WABOT_SUPERADMINS (sudah di-whitelist).
-    const cmd = `/home/sangsakala/.local/bin/agy -p '${safeText}' --dangerously-skip-permissions`;
+    
+    // Injeksi Aturan SOP untuk Agen di VPS
+    const systemInstruction = isSuperadmin 
+      ? "SYSTEM: Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit/mengubah source code project Sangsakala di VPS ini karena akan memicu Git Conflict saat deploy. Gunakan wewenangmu HANYA untuk Server Admin, cek PM2 log, cek file, dan analisa sistem.\\n\\nUSER: "
+      : "SYSTEM: Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.\\n\\nUSER: ";
+      
+    const finalPrompt = `${systemInstruction}${safeText}`;
+    
+    // HANYA Superadmin yang mendapatkan hak bypass permissions (menjalankan command/baca file)
+    const permissionFlag = isSuperadmin ? "--dangerously-skip-permissions" : "";
+    const cmd = `/home/sangsakala/.local/bin/agy -p '${finalPrompt}' ${permissionFlag}`;
     
     exec(cmd, { timeout: 120000 }, (error, stdout, stderr) => {
       let output = stdout.trim();
-      
-      // Hapus warning "jetski: no output produced" jika ada
       if (output.includes("jetski: no output produced")) {
          output = output.replace(/jetski: no output produced.*/g, "").trim();
       }
@@ -60,7 +65,7 @@ async function generateContent(modelName, text) {
       if (error && !output) {
          reject(new Error(stderr.trim() || error.message));
       } else {
-         resolve(output || "✅ Selesai dieksekusi oleh Agen Antigravity.");
+         resolve(output || "✅ Selesai.");
       }
     });
   });
@@ -256,7 +261,8 @@ client.on("message_create", async (msg) => {
 
       try {
         await client.sendMessage(chatId, "⏳ _Sedang diproses oleh Agen Antigravity..._");
-        const responseText = await generateContent(modelName, rawText);
+        const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
+        const responseText = await generateContent(modelName, rawText, isSuperadmin);
         await client.sendMessage(chatId, responseText);
       } catch (err) {
         logger.error("[AI Error]", err);
