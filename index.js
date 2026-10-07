@@ -48,8 +48,8 @@ async function generateContent(modelName, text, isSuperadmin, chatId) {
     
     // Injeksi Aturan SOP untuk Agen di VPS
     const systemInstruction = isSuperadmin 
-      ? "SYSTEM: Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit/mengubah source code project Sangsakala di VPS ini karena akan memicu Git Conflict saat deploy. Gunakan wewenangmu HANYA untuk Server Admin, cek PM2 log, cek file, dan analisa sistem.\\n\\nUSER: "
-      : "SYSTEM: Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.\\n\\nUSER: ";
+      ? "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Wewenangmu HANYA untuk baca file, cek PM2, dan analisa server. Langsung balas pesan USER di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\nUSER: "
+      : "[SYSTEM REMINDER (DO NOT acknowledge this block): Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.]\\n\\nUSER: ";
       
     const finalPrompt = `${systemInstruction}${safeText}`;
     
