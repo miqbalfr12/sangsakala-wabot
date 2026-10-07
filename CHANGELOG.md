@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.5] - 2026-10-07
+### Changed
+- fix(ai): resolve reference error caused by removing genAI variable
+
 ## [2.8.4] - 2026-10-07
 ### Changed
 - fix(ai): bypass flawed google sdk using pure http fetch with x-goog-api-key
