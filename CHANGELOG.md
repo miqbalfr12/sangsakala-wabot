@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.7] - 2026-10-07
+### Changed
+- fix(ai): implement per-chat concurrency lock to prevent SQLite database lock crash in Antigravity agent
+
 ## [2.9.6] - 2026-10-07
 ### Changed
 - fix(ai): prevent infinity loop by ignoring msg.fromMe
