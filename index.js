@@ -41,9 +41,6 @@ const RESTRICTED_GROUPS = getList("WABOT_RESTRICTED_GROUPS");
 const AI_API_KEY = process.env.AI_API_KEY || "";
 let currentAiModelAlias = process.env.AI_MODEL_NAME || "flash";
 
-const fs = require('fs');
-const path = require('path');
-
 const CONV_MAP_FILE = path.join(__dirname, 'conversation_map.json');
 let conversationMap = {};
 if (fs.existsSync(CONV_MAP_FILE)) {
