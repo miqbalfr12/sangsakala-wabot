@@ -252,7 +252,7 @@ client.on("message_create", async (msg) => {
       // Silent drop if unauthorized
       if (!isAllowedToChat) return; 
 
-      if (!genAI) {
+      if (!AI_API_KEY) {
         // AI turned off / No API key
         if (isSuperadmin) {
            return await client.sendMessage(chatId, "⚠️ *AI_API_KEY* belum diatur di .env. AI dimatikan.");
