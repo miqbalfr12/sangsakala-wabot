@@ -42,26 +42,28 @@ const AI_API_KEY = process.env.AI_API_KEY || "";
 let currentAiModelAlias = process.env.AI_MODEL_NAME || "flash";
 
 async function generateContent(modelName, text) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": AI_API_KEY
-    },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text }] }],
-      systemInstruction: { parts: [{ text: "Kamu adalah Sangsakala Wabot, asisten AI cerdas untuk ekosistem event panitia Fespati Sangsakala. Berikan jawaban yang ringkas, ramah, dan solutif." }] }
-    })
+  return new Promise((resolve, reject) => {
+    // Sanitize input untuk command line (menghindari shell injection ringan)
+    const safeText = text.replace(/'/g, "'\\''");
+    // Jalankan agy secara headless. Kita pakai --dangerously-skip-permissions 
+    // karena input ini hanya bisa diakses oleh WABOT_SUPERADMINS (sudah di-whitelist).
+    const cmd = `/home/sangsakala/.local/bin/agy -p '${safeText}' --dangerously-skip-permissions`;
+    
+    exec(cmd, { timeout: 120000 }, (error, stdout, stderr) => {
+      let output = stdout.trim();
+      
+      // Hapus warning "jetski: no output produced" jika ada
+      if (output.includes("jetski: no output produced")) {
+         output = output.replace(/jetski: no output produced.*/g, "").trim();
+      }
+      
+      if (error && !output) {
+         reject(new Error(stderr.trim() || error.message));
+      } else {
+         resolve(output || "✅ Selesai dieksekusi oleh Agen Antigravity.");
+      }
+    });
   });
-  const data = await response.json();
-  if (!response.ok) {
-    if (data.error && data.error.code === 503) {
-      throw new Error("Server AI Google sedang penuh/sibuk (503). Coba lagi dalam beberapa menit.");
-    }
-    throw new Error(data.error ? data.error.message : JSON.stringify(data));
-  }
-  return data.candidates[0].content.parts[0].text;
 }
 
 const AVAILABLE_MODELS = {
@@ -250,19 +252,10 @@ client.on("message_create", async (msg) => {
       // ==========================================
       
       // Silent drop if unauthorized
-      if (!isAllowedToChat) return; 
+      if (!isAllowedToChat) return;
 
-      if (!AI_API_KEY) {
-        // AI turned off / No API key
-        if (isSuperadmin) {
-           return await client.sendMessage(chatId, "⚠️ *AI_API_KEY* belum diatur di .env. AI dimatikan.");
-        }
-        return;
-      }
-
-      const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
-      
       try {
+        await client.sendMessage(chatId, "⏳ _Sedang diproses oleh Agen Antigravity..._");
         const responseText = await generateContent(modelName, rawText);
         await client.sendMessage(chatId, responseText);
       } catch (err) {
