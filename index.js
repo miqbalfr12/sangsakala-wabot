@@ -165,8 +165,24 @@ client.on("message_create", async (msg) => {
     const isCommand = rawText.startsWith("!");
     
     const chatId = msg.fromMe ? msg.to : msg.from; // chatId is the thread ID (person or group)
-    const authorId = msg.author || msg.from; // authorId is the actual person sending it
-    
+    let authorId = msg.author || msg.from; // fallback awal
+
+    try {
+      const contact = await msg.getContact();
+      if (contact && contact.id && contact.id._serialized) {
+        authorId = contact.id._serialized;
+      } else if (contact && contact.number) {
+        authorId = `${contact.number}@c.us`;
+      }
+    } catch (err) {
+      logger.warn(`Gagal me-resolve contact untuk ${authorId}: ${err.message}`);
+    }
+
+    // Ubah paksa @lid menjadi @c.us jika memungkinkan, meskipun whatsapp-web.js kadang kesulitan me-resolve LID secara instan
+    if (authorId.endsWith('@lid')) {
+        logger.warn(`[WARNING] Menerima format @lid dari WAG: ${authorId}`);
+    }
+
     // [DIAGNOSTIK] Log setiap pesan masuk agar admin tahu ID-nya
     logger.info(`[DEBUG] Pesan masuk dari authorId: ${authorId} di chatId: ${chatId} | Text: ${rawText}`);
     
