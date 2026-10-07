@@ -151,6 +151,8 @@ client.on("ready", () => {
  logger.info("WhatsApp Client sudah SIAP dan TERHUBUNG!");
 });
 
+const activeProcessing = {};
+
 client.on("message_create", async (msg) => {
   try {
     if (!msg.body) return;
@@ -284,6 +286,12 @@ client.on("message_create", async (msg) => {
       // Silent drop if unauthorized
       if (!isAllowedToChat) return;
 
+      if (activeProcessing[chatId]) {
+         return await client.sendMessage(chatId, "⏳ _Tunggu sebentar ya, saya masih memikirkan jawaban pesan sebelumnya..._");
+      }
+
+      activeProcessing[chatId] = true;
+
       try {
         await client.sendMessage(chatId, "⏳ _Sedang diproses oleh Agen Antigravity..._");
         const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
@@ -294,6 +302,8 @@ client.on("message_create", async (msg) => {
         if (isSuperadmin) {
           await client.sendMessage(chatId, `❌ *Gagal memproses AI:* ${err.message}`);
         }
+      } finally {
+        delete activeProcessing[chatId];
       }
     }
 
