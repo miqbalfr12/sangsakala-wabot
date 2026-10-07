@@ -1,9 +1,11 @@
-const {Client, LocalAuth, MessageMedia} = require("whatsapp-web.js");
+const { Client, LocalAuth, MessageMedia } = require("whatsapp-web.js");
 const qrcode = require("qrcode-terminal");
 const express = require("express");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
+const { exec } = require("child_process");
+const { GoogleGenerativeAI } = require("@google/generative-ai");
 const pkg = require('./package.json');
 const logger = require('./logger');
 
@@ -26,7 +28,29 @@ if (fs.existsSync(envPath)) {
   });
 }
 
+// --- CONFIGURATION ---
 const PORT = process.env.PORT || 3000;
+const API_KEY = process.env.WABOT_API_KEY || "SANGSAKALA_RAHASIA_123";
+
+// RBAC Configuration
+const getList = (envVar) => (process.env[envVar] || "").split(",").map(s => s.trim()).filter(Boolean);
+const SUPERADMINS = getList("WABOT_SUPERADMINS");
+const VIEWERS = getList("WABOT_VIEWERS");
+const PUBLIC_GROUPS = getList("WABOT_PUBLIC_GROUPS");
+const RESTRICTED_GROUPS = getList("WABOT_RESTRICTED_GROUPS");
+
+// AI Configuration
+const AI_API_KEY = process.env.AI_API_KEY || "";
+const genAI = AI_API_KEY ? new GoogleGenerativeAI(AI_API_KEY) : null;
+let currentAiModelAlias = process.env.AI_MODEL_NAME || "flash";
+
+const AVAILABLE_MODELS = {
+  "flash": "gemini-1.5-flash",
+  "pro": "gemini-1.5-pro",
+  "lite": "gemini-1.5-flash-8b"
+};
+
+
 const app = express();
 
 // Diagnostic & Health Check Endpoint
@@ -40,7 +64,6 @@ app.get(["/", "/health"], (req, res) => {
 });
 
 
-
 // Middleware dengan limit 15mb dan capture rawBody untuk verifikasi signature (GitHub Webhook)
 app.use(express.json({ 
   limit: '15mb',
@@ -49,7 +72,6 @@ app.use(express.json({
   }
 })); 
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
-
 
 
 const client = new Client({
@@ -82,28 +104,160 @@ client.on("ready", () => {
 client.on("message_create", async (msg) => {
   try {
     if (!msg.body) return;
-    const text = msg.body.trim().toLowerCase();
-    const chatId = msg.fromMe ? msg.to : msg.from;
+    
+    const rawText = msg.body.trim();
+    const commandText = rawText.toLowerCase();
+    const isCommand = rawText.startsWith("!");
+    
+    const chatId = msg.fromMe ? msg.to : msg.from; // chatId is the thread ID (person or group)
+    const authorId = msg.author || msg.from; // authorId is the actual person sending it
+    if (!chatId || !authorId) return;
 
-    if (!chatId) return;
+    // --- RBAC CHECK ---
+    const isSuperadmin = SUPERADMINS.includes(authorId);
+    const isViewer = VIEWERS.includes(authorId);
+    const isWhitelist = isSuperadmin || isViewer;
+    const isGroup = chatId.endsWith("@g.us");
 
-    if (text === "!ping") {
-      logger.info(`[Ping] Menerima !ping dari ${chatId}`);
-      await client.sendMessage(chatId, "pong 🏓");
-    } else if (text === "!wagid") {
-      if (chatId.endsWith("@g.us")) {
-        logger.info(`[WAG ID] Menerima !wagid dari grup ${chatId}`);
-        await client.sendMessage(chatId, chatId);
-      } else {
-        await client.sendMessage(chatId, "Perintah !wagid hanya dapat digunakan di dalam grup WhatsApp.");
+    let isAllowedToChat = false;
+    
+    if (isGroup) {
+      if (PUBLIC_GROUPS.includes(chatId)) {
+        isAllowedToChat = true; // Anyone in public group can chat
+      } else if (RESTRICTED_GROUPS.includes(chatId)) {
+        isAllowedToChat = isWhitelist; // Only whitelisted in restricted group
+      }
+    } else {
+      isAllowedToChat = isWhitelist; // Private chat requires whitelist
+    }
+
+    const canRunCommands = isSuperadmin || (isViewer && isAllowedToChat);
+
+    if (isCommand) {
+      // ==========================================
+      // 🛡️ COMMAND HANDLER
+      // ==========================================
+      
+      // If not superadmin and not allowed to run viewer commands -> silent drop
+      if (!canRunCommands && !isSuperadmin) return; 
+
+      if (commandText === "!ping") {
+        logger.info(`[Ping] Menerima !ping dari ${authorId}`);
+        return await client.sendMessage(chatId, "pong 🏓");
+      } 
+      
+      if (commandText === "!wagid") {
+        if (isGroup) {
+          logger.info(`[WAG ID] Menerima !wagid dari grup ${chatId}`);
+          return await client.sendMessage(chatId, `ID Grup: ${chatId}`);
+        } else {
+          return await client.sendMessage(chatId, "Perintah !wagid hanya dapat digunakan di dalam grup WhatsApp.");
+        }
+      }
+
+      if (commandText === "!help" || commandText === "!menu") {
+        let helpMsg = `🤖 *Sangsakala Wabot Menu*\n\n🔹 *!ping* - Cek status bot\n🔹 *!wagid* - Cek ID WAG ini`;
+        if (isSuperadmin) {
+          helpMsg += `\n\n*ChatOps & Server (Superadmin):*\n⚠️ *!exec <cmd>* - Eksekusi terminal Linux\n🧠 *!models* - Daftar model AI\n🧠 *!setmodel <alias>* - Ganti otak AI`;
+        }
+        helpMsg += `\n\n_(Kirim pesan tanpa ! untuk ngobrol dengan AI)_`;
+        return await client.sendMessage(chatId, helpMsg);
+      }
+
+      // --- SUPERADMIN ONLY COMMANDS ---
+      if (!isSuperadmin) {
+        if (commandText.startsWith("!exec ") || commandText.startsWith("!setmodel ") || commandText === "!models") {
+           return await client.sendMessage(chatId, "❌ Akses ditolak. Anda tidak memiliki izin Superadmin.");
+        }
+        return; 
+      }
+
+      if (commandText === "!models") {
+        let modelList = `🤖 *Daftar Model AI Tersedia:*\n`;
+        for (const [alias, modelName] of Object.entries(AVAILABLE_MODELS)) {
+          modelList += `- *${alias}* ${currentAiModelAlias === alias ? '(Aktif saat ini)' : ''}\n`;
+        }
+        modelList += `\n💡 _Ketik !setmodel <alias> untuk mengganti._`;
+        return await client.sendMessage(chatId, modelList);
+      }
+
+      if (commandText.startsWith("!setmodel ")) {
+        const targetAlias = commandText.replace("!setmodel ", "").trim();
+        if (AVAILABLE_MODELS[targetAlias]) {
+          currentAiModelAlias = targetAlias;
+          return await client.sendMessage(chatId, `✅ *Model AI berhasil diganti!*\nSekarang Wabot menggunakan mode: *${targetAlias}* (${AVAILABLE_MODELS[targetAlias]}).`);
+        } else {
+          return await client.sendMessage(chatId, `❌ *Model tidak ditemukan.*\nGunakan !models untuk melihat daftar yang valid.`);
+        }
+      }
+
+      if (rawText.startsWith("!exec ")) {
+        const cmdToRun = rawText.substring(6).trim();
+        if (!cmdToRun) return await client.sendMessage(chatId, "❌ Perintah tidak boleh kosong.");
+        
+        await client.sendMessage(chatId, `⏳ _Sedang mengeksekusi di server..._\n\`> ${cmdToRun}\``);
+        
+        exec(cmdToRun, (error, stdout, stderr) => {
+          let output = "";
+          if (error) {
+            output += `❌ *ERROR (Code: ${error.code})*\n${error.message}\n`;
+          }
+          if (stderr) {
+            output += `⚠️ *STDERR*\n${stderr}\n`;
+          }
+          if (stdout) {
+            output += `✅ *STDOUT*\n${stdout}\n`;
+          }
+          if (!output) output = "✅ _(Selesai tanpa output)_";
+          
+          // Truncate if too long (WA limit is ~65k, but keep it readable)
+          if (output.length > 4000) {
+             output = output.substring(0, 4000) + "\n... [TRUNCATED]";
+          }
+          client.sendMessage(chatId, "```\n" + output + "\n```");
+        });
+        return;
+      }
+
+    } else {
+      // ==========================================
+      // 🧠 AI CONVERSATION HANDLER
+      // ==========================================
+      
+      // Silent drop if unauthorized
+      if (!isAllowedToChat) return; 
+
+      if (!genAI) {
+        // AI turned off / No API key
+        if (isSuperadmin) {
+           return await client.sendMessage(chatId, "⚠️ *AI_API_KEY* belum diatur di .env. AI dimatikan.");
+        }
+        return;
+      }
+
+      const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-1.5-flash";
+      const model = genAI.getGenerativeModel({ 
+        model: modelName,
+        systemInstruction: "Kamu adalah Sangsakala Wabot, asisten AI cerdas untuk ekosistem event panitia Fespati Sangsakala. Berikan jawaban yang ringkas, ramah, dan solutif."
+      });
+
+      try {
+        const result = await model.generateContent(rawText);
+        const responseText = result.response.text();
+        await client.sendMessage(chatId, responseText);
+      } catch (err) {
+        logger.error("[AI Error]", err);
+        if (isSuperadmin) {
+          await client.sendMessage(chatId, `❌ *Gagal memproses AI:* ${err.message}`);
+        }
       }
     }
+
   } catch (error) {
     logger.error("[Error] Gagal memproses pesan:", error);
   }
 });
 
-const API_KEY = process.env.WABOT_API_KEY || "SANGSAKALA_RAHASIA_123";
 
 function getLogTime() {
   const d = new Date();
@@ -216,4 +370,3 @@ client.initialize();
 app.listen(PORT, () => {
  logger.info("Server API berjalan lokal di http://localhost:" + PORT);
 });
-
