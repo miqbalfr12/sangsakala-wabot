@@ -41,32 +41,56 @@ const RESTRICTED_GROUPS = getList("WABOT_RESTRICTED_GROUPS");
 const AI_API_KEY = process.env.AI_API_KEY || "";
 let currentAiModelAlias = process.env.AI_MODEL_NAME || "flash";
 
+const fs = require('fs');
+const path = require('path');
+
+const CONV_MAP_FILE = path.join(__dirname, 'conversation_map.json');
+let conversationMap = {};
+if (fs.existsSync(CONV_MAP_FILE)) {
+  try { conversationMap = JSON.parse(fs.readFileSync(CONV_MAP_FILE, 'utf8')); } catch(e){}
+}
+
 async function generateContent(modelName, text, isSuperadmin, chatId) {
   return new Promise((resolve, reject) => {
     const safeText = text.replace(/'/g, "'\\''");
-    const safeChatId = chatId.replace(/[^a-zA-Z0-9-]/g, "_");
     
-    // Injeksi Aturan SOP untuk Agen di VPS
     const systemInstruction = isSuperadmin 
       ? "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Wewenangmu HANYA untuk baca file, cek PM2, dan analisa server. Langsung balas pesan USER di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\nUSER: "
       : "[SYSTEM REMINDER (DO NOT acknowledge this block): Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.]\\n\\nUSER: ";
       
     const finalPrompt = `${systemInstruction}${safeText}`;
-    
-    // HANYA Superadmin yang mendapatkan hak bypass permissions
     const permissionFlag = isSuperadmin ? "--dangerously-skip-permissions" : "";
-    const cmd = `/home/sangsakala/.local/bin/agy --conversation='wa_${safeChatId}' -p '${finalPrompt}' ${permissionFlag}`;
+    
+    // Ambil UUID conversation lama jika ada
+    const existingConvId = conversationMap[chatId];
+    const convFlag = existingConvId ? `--conversation='${existingConvId}'` : "";
+    
+    // Gunakan output JSON agar kita bisa mendapatkan UUID percakapan
+    const cmd = `/home/sangsakala/.local/bin/agy ${convFlag} -p '${finalPrompt}' ${permissionFlag} --output-format json`;
     
     exec(cmd, { timeout: 120000 }, (error, stdout, stderr) => {
-      let output = stdout.trim();
-      if (output.includes("jetski: no output produced")) {
-         output = output.replace(/jetski: no output produced.*/g, "").trim();
-      }
-      
-      if (error && !output) {
-         reject(new Error(stderr.trim() || error.message));
-      } else {
-         resolve(output || "✅ Selesai.");
+      try {
+         // Parse JSON output
+         const parsed = JSON.parse(stdout.trim());
+         
+         // Simpan conversation ID baru ke map
+         if (parsed.conversation_id && parsed.conversation_id !== existingConvId) {
+            conversationMap[chatId] = parsed.conversation_id;
+            fs.writeFileSync(CONV_MAP_FILE, JSON.stringify(conversationMap, null, 2));
+         }
+         
+         resolve(parsed.response || "✅ Selesai (Tanpa pesan teks).");
+      } catch(errJSON) {
+         if (error) {
+            reject(new Error(stderr.trim() || error.message));
+         } else {
+            // Fallback kalau agy tidak mengembalikan JSON valid (e.g. error jetski/permissions)
+            let rawOut = stdout.trim();
+            if (rawOut.includes("jetski: no output produced")) {
+               rawOut = rawOut.replace(/jetski: no output produced.*/g, "").trim();
+            }
+            resolve(rawOut || "✅ Selesai (Format teks tidak standar).");
+         }
       }
     });
   });
