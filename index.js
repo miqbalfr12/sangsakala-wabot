@@ -5,7 +5,6 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { exec } = require("child_process");
-const { GoogleGenAI } = require('@google/genai');
 const pkg = require('./package.json');
 const logger = require('./logger');
 
@@ -39,10 +38,31 @@ const VIEWERS = getList("WABOT_VIEWERS");
 const PUBLIC_GROUPS = getList("WABOT_PUBLIC_GROUPS");
 const RESTRICTED_GROUPS = getList("WABOT_RESTRICTED_GROUPS");
 
-// AI Configuration
 const AI_API_KEY = process.env.AI_API_KEY || "";
-const genAI = AI_API_KEY ? new GoogleGenAI({ apiKey: AI_API_KEY }) : null;
 let currentAiModelAlias = process.env.AI_MODEL_NAME || "flash";
+
+async function generateContent(modelName, text) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": AI_API_KEY
+    },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text }] }],
+      systemInstruction: { parts: [{ text: "Kamu adalah Sangsakala Wabot, asisten AI cerdas untuk ekosistem event panitia Fespati Sangsakala. Berikan jawaban yang ringkas, ramah, dan solutif." }] }
+    })
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    if (data.error && data.error.code === 503) {
+      throw new Error("Server AI Google sedang penuh/sibuk (503). Coba lagi dalam beberapa menit.");
+    }
+    throw new Error(data.error ? data.error.message : JSON.stringify(data));
+  }
+  return data.candidates[0].content.parts[0].text;
+}
 
 const AVAILABLE_MODELS = {
   "flash": "gemini-flash-latest",
@@ -243,14 +263,7 @@ client.on("message_create", async (msg) => {
       const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
       
       try {
-        const result = await genAI.models.generateContent({
-          model: modelName,
-          contents: rawText,
-          config: {
-            systemInstruction: "Kamu adalah Sangsakala Wabot, asisten AI cerdas untuk ekosistem event panitia Fespati Sangsakala. Berikan jawaban yang ringkas, ramah, dan solutif."
-          }
-        });
-        const responseText = result.text;
+        const responseText = await generateContent(modelName, rawText);
         await client.sendMessage(chatId, responseText);
       } catch (err) {
         logger.error("[AI Error]", err);

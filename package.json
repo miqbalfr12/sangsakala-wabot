@@ -12,7 +12,6 @@
  "author": "",
  "license": "ISC",
  "dependencies": {
-  "@google/genai": "^2.27.0",
   "@google/generative-ai": "^0.24.1",
   "express": "^5.2.1",
   "qrcode-terminal": "^0.12.0",
