@@ -155,6 +155,9 @@ client.on("message_create", async (msg) => {
   try {
     if (!msg.body) return;
     
+    // STOP INFINITY LOOP: Jangan balas pesan dari diri sendiri
+    if (msg.fromMe) return;
+    
     const rawText = msg.body.trim();
     const commandText = rawText.toLowerCase();
     const isCommand = rawText.startsWith("!");
