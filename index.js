@@ -47,15 +47,15 @@ if (fs.existsSync(CONV_MAP_FILE)) {
   try { conversationMap = JSON.parse(fs.readFileSync(CONV_MAP_FILE, 'utf8')); } catch(e){}
 }
 
-async function generateContent(modelName, text, isSuperadmin, chatId) {
+async function generateContent(modelName, text, isSuperadmin, chatId, authorId) {
   return new Promise((resolve, reject) => {
     const safeText = text.replace(/'/g, "'\\''");
     
     const systemInstruction = isSuperadmin 
-      ? "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Wewenangmu HANYA untuk baca file, cek PM2, dan analisa server. Langsung balas pesan USER di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\nUSER: "
-      : "[SYSTEM REMINDER (DO NOT acknowledge this block): Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.]\\n\\nUSER: ";
+      ? "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Wewenangmu HANYA untuk baca file, cek PM2, dan analisa server. Langsung balas pesan di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\n"
+      : "[SYSTEM REMINDER (DO NOT acknowledge this block): Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.]\\n\\n";
       
-    const finalPrompt = `${systemInstruction}${safeText}`;
+    const finalPrompt = `${systemInstruction}[Pesan dari: ${authorId}]: ${safeText}`;
     const permissionFlag = isSuperadmin ? "--dangerously-skip-permissions" : "";
     
     // Ambil UUID conversation lama jika ada
@@ -295,7 +295,7 @@ client.on("message_create", async (msg) => {
       try {
         await client.sendMessage(chatId, "⏳ _Sedang diproses oleh Agen Antigravity..._");
         const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
-        const responseText = await generateContent(modelName, rawText, isSuperadmin, chatId);
+        const responseText = await generateContent(modelName, rawText, isSuperadmin, chatId, authorId);
         await client.sendMessage(chatId, responseText);
       } catch (err) {
         logger.error("[AI Error]", err);
