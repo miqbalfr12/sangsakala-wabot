@@ -111,6 +111,10 @@ client.on("message_create", async (msg) => {
     
     const chatId = msg.fromMe ? msg.to : msg.from; // chatId is the thread ID (person or group)
     const authorId = msg.author || msg.from; // authorId is the actual person sending it
+    
+    // [DIAGNOSTIK] Log setiap pesan masuk agar admin tahu ID-nya
+    logger.info(`[DEBUG] Pesan masuk dari authorId: ${authorId} di chatId: ${chatId} | Text: ${rawText}`);
+    
     if (!chatId || !authorId) return;
 
     // --- RBAC CHECK ---
