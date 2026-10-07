@@ -5,7 +5,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { exec } = require("child_process");
-const { GoogleGenerativeAI } = require("@google/generative-ai");
+const { GoogleGenAI } = require('@google/genai');
 const pkg = require('./package.json');
 const logger = require('./logger');
 
@@ -41,7 +41,7 @@ const RESTRICTED_GROUPS = getList("WABOT_RESTRICTED_GROUPS");
 
 // AI Configuration
 const AI_API_KEY = process.env.AI_API_KEY || "";
-const genAI = AI_API_KEY ? new GoogleGenerativeAI(AI_API_KEY) : null;
+const genAI = AI_API_KEY ? new GoogleGenAI({ apiKey: AI_API_KEY }) : null;
 let currentAiModelAlias = process.env.AI_MODEL_NAME || "flash";
 
 const AVAILABLE_MODELS = {
@@ -240,15 +240,17 @@ client.on("message_create", async (msg) => {
         return;
       }
 
-      const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-1.5-flash";
-      const model = genAI.getGenerativeModel({ 
-        model: modelName,
-        systemInstruction: "Kamu adalah Sangsakala Wabot, asisten AI cerdas untuk ekosistem event panitia Fespati Sangsakala. Berikan jawaban yang ringkas, ramah, dan solutif."
-      });
-
+      const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
+      
       try {
-        const result = await model.generateContent(rawText);
-        const responseText = result.response.text();
+        const result = await genAI.models.generateContent({
+          model: modelName,
+          contents: rawText,
+          config: {
+            systemInstruction: "Kamu adalah Sangsakala Wabot, asisten AI cerdas untuk ekosistem event panitia Fespati Sangsakala. Berikan jawaban yang ringkas, ramah, dan solutif."
+          }
+        });
+        const responseText = result.text;
         await client.sendMessage(chatId, responseText);
       } catch (err) {
         logger.error("[AI Error]", err);
