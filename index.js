@@ -45,9 +45,10 @@ const genAI = AI_API_KEY ? new GoogleGenerativeAI(AI_API_KEY) : null;
 let currentAiModelAlias = process.env.AI_MODEL_NAME || "flash";
 
 const AVAILABLE_MODELS = {
-  "flash": "gemini-1.5-flash",
-  "pro": "gemini-1.5-pro",
-  "lite": "gemini-1.5-flash-8b"
+  "flash": "gemini-flash-latest",
+  "flash-3.8": "gemini-3.8-flash",
+  "pro": "gemini-pro-latest",
+  "lite": "gemini-flash-lite-latest"
 };
 
 
