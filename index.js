@@ -41,9 +41,10 @@ const RESTRICTED_GROUPS = getList("WABOT_RESTRICTED_GROUPS");
 const AI_API_KEY = process.env.AI_API_KEY || "";
 let currentAiModelAlias = process.env.AI_MODEL_NAME || "flash";
 
-async function generateContent(modelName, text, isSuperadmin) {
+async function generateContent(modelName, text, isSuperadmin, chatId) {
   return new Promise((resolve, reject) => {
     const safeText = text.replace(/'/g, "'\\''");
+    const safeChatId = chatId.replace(/[^a-zA-Z0-9-]/g, "_");
     
     // Injeksi Aturan SOP untuk Agen di VPS
     const systemInstruction = isSuperadmin 
@@ -52,9 +53,9 @@ async function generateContent(modelName, text, isSuperadmin) {
       
     const finalPrompt = `${systemInstruction}${safeText}`;
     
-    // HANYA Superadmin yang mendapatkan hak bypass permissions (menjalankan command/baca file)
+    // HANYA Superadmin yang mendapatkan hak bypass permissions
     const permissionFlag = isSuperadmin ? "--dangerously-skip-permissions" : "";
-    const cmd = `/home/sangsakala/.local/bin/agy -p '${finalPrompt}' ${permissionFlag}`;
+    const cmd = `/home/sangsakala/.local/bin/agy --conversation='wa_${safeChatId}' -p '${finalPrompt}' ${permissionFlag}`;
     
     exec(cmd, { timeout: 120000 }, (error, stdout, stderr) => {
       let output = stdout.trim();
@@ -262,7 +263,7 @@ client.on("message_create", async (msg) => {
       try {
         await client.sendMessage(chatId, "⏳ _Sedang diproses oleh Agen Antigravity..._");
         const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
-        const responseText = await generateContent(modelName, rawText, isSuperadmin);
+        const responseText = await generateContent(modelName, rawText, isSuperadmin, chatId);
         await client.sendMessage(chatId, responseText);
       } catch (err) {
         logger.error("[AI Error]", err);
