@@ -11,6 +11,7 @@ pids
 *.pid
 *.seed
 *.pid.lock
+conversation_map.json
 
 # Dependency directories
 node_modules/
