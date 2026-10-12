@@ -4,7 +4,7 @@ const express = require("express");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
-const { exec } = require("child_process");
+const { exec, spawn } = require("child_process");
 const pkg = require('./package.json');
 const logger = require('./logger');
 
@@ -47,47 +47,112 @@ if (fs.existsSync(CONV_MAP_FILE)) {
   try { conversationMap = JSON.parse(fs.readFileSync(CONV_MAP_FILE, 'utf8')); } catch(e){}
 }
 
-async function generateContent(modelName, text, isSuperadmin, chatId, authorId) {
+const MEDIA_DIR = path.join(__dirname, "media");
+if (!fs.existsSync(MEDIA_DIR)) {
+  fs.mkdirSync(MEDIA_DIR, { recursive: true });
+}
+
+function cleanOldMediaFiles() {
+  try {
+    if (!fs.existsSync(MEDIA_DIR)) return;
+    const now = Date.now();
+    const files = fs.readdirSync(MEDIA_DIR);
+    for (const file of files) {
+      const fullPath = path.join(MEDIA_DIR, file);
+      const stats = fs.statSync(fullPath);
+      // Hapus media yang lebih tua dari 3 hari (3 * 24 * 3600 * 1000)
+      if (now - stats.mtimeMs > 3 * 24 * 60 * 60 * 1000) {
+        fs.unlinkSync(fullPath);
+      }
+    }
+  } catch (e) {
+    logger.warn(`[Media Clean] Gagal membersihkan media lama: ${e.message}`);
+  }
+}
+
+async function generateContent(modelName, text, isSuperadmin, chatId, authorId, mediaFilePath = null) {
   return new Promise((resolve, reject) => {
-    const safeText = text.replace(/'/g, "'\\''");
-    
     const systemInstruction = isSuperadmin 
       ? "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Wewenangmu HANYA untuk baca file, cek PM2, dan analisa server. Langsung balas pesan di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\n"
       : "[SYSTEM REMINDER (DO NOT acknowledge this block): Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.]\\n\\n";
       
-    const finalPrompt = `${systemInstruction}[Pesan dari: ${authorId}]: ${safeText}`;
-    const permissionFlag = isSuperadmin ? "--dangerously-skip-permissions" : "";
-    
+    let mediaContext = "";
+    if (mediaFilePath) {
+      mediaContext = `[LAMPIRAN MEDIA/GAMBAR]: User melampirkan file gambar/screenshot yang telah disimpan di '${mediaFilePath}'. Gunakan wewenang tool view_file untuk membaca dan menganalisa isi visual gambar tersebut.\\n\\n`;
+    }
+
+    const userText = (text && text.trim()) ? text.trim() : (mediaFilePath ? "(User mengirim gambar tanpa teks/caption)" : "");
+    const finalPrompt = `${systemInstruction}${mediaContext}[Pesan dari: ${authorId}]: ${userText}`;
+
     // Ambil UUID conversation lama jika ada
     const existingConvId = conversationMap[chatId];
-    const convFlag = existingConvId ? `--conversation='${existingConvId}'` : "";
-    
-    // Gunakan output JSON agar kita bisa mendapatkan UUID percakapan
-    const cmd = `/home/sangsakala/.local/bin/agy ${convFlag} -p '${finalPrompt}' ${permissionFlag} --output-format json`;
-    
-    exec(cmd, { timeout: 120000 }, (error, stdout, stderr) => {
+    const args = [];
+    if (existingConvId) {
+      args.push(`--conversation=${existingConvId}`);
+    }
+    args.push("-p", finalPrompt);
+    if (isSuperadmin) {
+      args.push("--dangerously-skip-permissions");
+    }
+    args.push("--output-format", "json");
+
+    logger.info(`[AI Exec] Menjalankan agy untuk ${authorId} (conv: ${existingConvId || "baru"})...`);
+
+    // Timeout 10 menit (600.000 ms) agar proses panjang (build/test/git) tidak terputus di tengah jalan
+    const TIMEOUT_MS = 600000;
+    const child = spawn("/home/sangsakala/.local/bin/agy", args);
+
+    let stdout = "";
+    let stderr = "";
+    let isTimedOut = false;
+
+    const timer = setTimeout(() => {
+      isTimedOut = true;
+      child.kill("SIGTERM");
+      logger.error(`[AI Timeout] agy proses melebihi batas waktu ${TIMEOUT_MS / 1000}s`);
+    }, TIMEOUT_MS);
+
+    child.stdout.on("data", (data) => {
+      stdout += data.toString();
+    });
+
+    child.stderr.on("data", (data) => {
+      stderr += data.toString();
+    });
+
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      logger.error(`[AI Spawn Error] ${err.message}`);
+      reject(err);
+    });
+
+    child.on("close", (code) => {
+      clearTimeout(timer);
+
+      if (isTimedOut) {
+        return reject(new Error("Batas waktu eksekusi AI (10 menit) terlampaui."));
+      }
+
+      const trimmedOut = stdout.trim();
       try {
-         // Parse JSON output
-         const parsed = JSON.parse(stdout.trim());
-         
-         // Simpan conversation ID baru ke map
-         if (parsed.conversation_id && parsed.conversation_id !== existingConvId) {
-            conversationMap[chatId] = parsed.conversation_id;
-            fs.writeFileSync(CONV_MAP_FILE, JSON.stringify(conversationMap, null, 2));
-         }
-         
-         resolve(parsed.response || "✅ Selesai (Tanpa pesan teks).");
-      } catch(errJSON) {
-         if (error) {
-            reject(new Error(stderr.trim() || error.message));
-         } else {
-            // Fallback kalau agy tidak mengembalikan JSON valid (e.g. error jetski/permissions)
-            let rawOut = stdout.trim();
-            if (rawOut.includes("jetski: no output produced")) {
-               rawOut = rawOut.replace(/jetski: no output produced.*/g, "").trim();
-            }
-            resolve(rawOut || "✅ Selesai (Format teks tidak standar).");
-         }
+        const parsed = JSON.parse(trimmedOut);
+        if (parsed.conversation_id && parsed.conversation_id !== existingConvId) {
+          conversationMap[chatId] = parsed.conversation_id;
+          fs.writeFileSync(CONV_MAP_FILE, JSON.stringify(conversationMap, null, 2));
+        }
+        resolve(parsed.response || "✅ Selesai (Tanpa pesan teks).");
+      } catch (errJSON) {
+        if (code !== 0) {
+          logger.error(`[AI Exit Code] ${code} | Stderr: ${stderr.trim()}`);
+          const cleanErr = stderr.trim() || `Proses AI keluar dengan kode ${code}`;
+          reject(new Error(cleanErr));
+        } else {
+          let rawOut = trimmedOut;
+          if (rawOut.includes("jetski: no output produced")) {
+            rawOut = rawOut.replace(/jetski: no output produced.*/g, "").trim();
+          }
+          resolve(rawOut || "✅ Selesai.");
+        }
       }
     });
   });
@@ -155,12 +220,14 @@ const activeProcessing = {};
 
 client.on("message_create", async (msg) => {
   try {
-    if (!msg.body) return;
-    
     // STOP INFINITY LOOP: Jangan balas pesan dari diri sendiri
     if (msg.fromMe) return;
     
-    const rawText = msg.body.trim();
+    const hasMedia = Boolean(msg.hasMedia);
+    const rawText = (msg.body || "").trim();
+
+    // Abaikan jika tidak ada teks dan tidak ada media
+    if (!rawText && !hasMedia) return;
     const commandText = rawText.toLowerCase();
     const isCommand = rawText.startsWith("!");
     
@@ -184,7 +251,7 @@ client.on("message_create", async (msg) => {
     }
 
     // [DIAGNOSTIK] Log setiap pesan masuk agar admin tahu ID-nya
-    logger.info(`[DEBUG] Pesan masuk dari authorId: ${authorId} di chatId: ${chatId} | Text: ${rawText}`);
+    logger.info(`[DEBUG] Pesan masuk dari authorId: ${authorId} di chatId: ${chatId} | hasMedia: ${hasMedia} | Text: ${rawText}`);
     
     if (!chatId || !authorId) return;
 
@@ -303,20 +370,44 @@ client.on("message_create", async (msg) => {
       if (!isAllowedToChat) return;
 
       if (activeProcessing[chatId]) {
-         return await client.sendMessage(chatId, "⏳ _Tunggu sebentar ya, saya masih memikirkan jawaban pesan sebelumnya..._");
+         return await client.sendMessage(chatId, "⏳ _Tunggu sebentar ya, saya masih memproses permintaan sebelumnya..._");
       }
 
       activeProcessing[chatId] = true;
 
+      // Handle unduh media jika user melampirkan gambar/dokumen
+      let mediaFilePath = null;
+      if (hasMedia) {
+        try {
+          cleanOldMediaFiles();
+          const media = await msg.downloadMedia();
+          if (media && media.data) {
+            const mime = media.mimetype || "image/jpeg";
+            let ext = "jpg";
+            if (mime.includes("/")) {
+              ext = mime.split("/")[1].split(";")[0].toLowerCase();
+            }
+            if (ext === "jpeg") ext = "jpg";
+            const filename = `img_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${ext}`;
+            mediaFilePath = path.join(MEDIA_DIR, filename);
+            fs.writeFileSync(mediaFilePath, Buffer.from(media.data, "base64"));
+            logger.info(`[Media Downloaded] Berhasil menyimpan file media ke ${mediaFilePath} (${mime})`);
+          }
+        } catch (errMedia) {
+          logger.error(`[Media Error] Gagal download media dari ${authorId}: ${errMedia.message}`);
+        }
+      }
+
       try {
         await client.sendMessage(chatId, "⏳ _Sedang diproses oleh Agen Antigravity..._");
         const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
-        const responseText = await generateContent(modelName, rawText, isSuperadmin, chatId, authorId);
+        const responseText = await generateContent(modelName, rawText, isSuperadmin, chatId, authorId, mediaFilePath);
         await client.sendMessage(chatId, responseText);
       } catch (err) {
         logger.error("[AI Error]", err);
         if (isSuperadmin) {
-          await client.sendMessage(chatId, `❌ *Gagal memproses AI:* ${err.message}`);
+          const cleanErr = err.message ? err.message.substring(0, 180) : "Kendala sistem";
+          await client.sendMessage(chatId, `⚠️ *Pemberitahuan:* Gagal memproses AI (${cleanErr}). Silakan coba sesaat lagi.`);
         }
       } finally {
         delete activeProcessing[chatId];
