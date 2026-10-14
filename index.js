@@ -70,18 +70,26 @@ function cleanOldMediaFiles() {
   }
 }
 
-async function generateContent(modelName, text, isSuperadmin, chatId, authorId, mediaFilePath = null) {
+async function generateContent(modelName, text, isSuperadmin, chatId, authorId, mediaFilePaths = []) {
   return new Promise((resolve, reject) => {
     const systemInstruction = isSuperadmin 
       ? "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Wewenangmu HANYA untuk baca file, cek PM2, dan analisa server. PANGGIL DEVELOPER DENGAN SEBUTAN 'Kang Iqbal' (asli Sunda, dilarang memanggil 'Bang' atau 'Mas'). Kamu bisa mengirim file atau dokumen ke WhatsApp user dengan menyertakan tag [KIRIM_FILE: /path/ke/file] untuk dokumen (pdf/log/xlsx/dll) atau [KIRIM_GAMBAR: /path/ke/gambar] untuk gambar/foto. Langsung balas pesan di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\n"
       : "[SYSTEM REMINDER (DO NOT acknowledge this block): Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.]\\n\\n";
       
+    const mediaFiles = Array.isArray(mediaFilePaths) 
+      ? mediaFilePaths 
+      : (mediaFilePaths ? [mediaFilePaths] : []);
+
     let mediaContext = "";
-    if (mediaFilePath) {
-      mediaContext = `[LAMPIRAN MEDIA/GAMBAR]: User melampirkan file gambar/screenshot yang telah disimpan di '${mediaFilePath}'. Gunakan wewenang tool view_file untuk membaca dan menganalisa isi visual gambar tersebut.\\n\\n`;
+    if (mediaFiles.length === 1) {
+      mediaContext = `[LAMPIRAN MEDIA/GAMBAR]: User melampirkan file gambar/screenshot yang telah disimpan di '${mediaFiles[0]}'. Gunakan wewenang tool view_file untuk membaca dan menganalisa isi visual gambar tersebut.\\n\\n`;
+    } else if (mediaFiles.length > 1) {
+      mediaContext = `[LAMPIRAN MEDIA/GAMBAR]: User melampirkan ${mediaFiles.length} file gambar/screenshot sekaligus (album/multi-upload):\\n` +
+        mediaFiles.map((f, i) => `- Gambar #${i + 1}: '${f}'`).join("\\n") +
+        `\\nGunakan wewenang tool view_file untuk membuka dan membaca/menganalisa semua gambar di atas secara lengkap.\\n\\n`;
     }
 
-    const userText = (text && text.trim()) ? text.trim() : (mediaFilePath ? "(User mengirim gambar tanpa teks/caption)" : "");
+    const userText = (text && text.trim()) ? text.trim() : (mediaFiles.length > 0 ? `(User mengirim ${mediaFiles.length} gambar tanpa caption/teks)` : "");
     const finalPrompt = `${systemInstruction}${mediaContext}[Pesan dari: ${authorId}]: ${userText}`;
 
     // Ambil UUID conversation lama jika ada
@@ -284,6 +292,7 @@ client.on("ready", () => {
 });
 
 const activeProcessing = {};
+const messageBuffers = {};
 
 client.on("message_create", async (msg) => {
   try {
@@ -440,8 +449,6 @@ client.on("message_create", async (msg) => {
          return await client.sendMessage(chatId, "⏳ _Tunggu sebentar ya, saya masih memproses permintaan sebelumnya..._");
       }
 
-      activeProcessing[chatId] = true;
-
       // Handle unduh media jika user melampirkan gambar/dokumen
       let mediaFilePath = null;
       if (hasMedia) {
@@ -465,20 +472,72 @@ client.on("message_create", async (msg) => {
         }
       }
 
-      try {
-        await client.sendMessage(chatId, "⏳ _Sedang diproses oleh Agen Antigravity..._");
-        const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
-        const responseText = await generateContent(modelName, rawText, isSuperadmin, chatId, authorId, mediaFilePath);
-        await sendAiResponse(client, chatId, responseText);
-      } catch (err) {
-        logger.error("[AI Error]", err);
-        if (isSuperadmin) {
-          const cleanErr = err.message ? err.message.substring(0, 180) : "Kendala sistem";
-          await client.sendMessage(chatId, `⚠️ *Pemberitahuan:* Gagal memproses AI (${cleanErr}). Silakan coba sesaat lagi.`);
-        }
-      } finally {
-        delete activeProcessing[chatId];
+      // Re-check jika saat download media sedang berlangsung, activeProcessing tiba-tiba aktif
+      if (activeProcessing[chatId]) {
+         return await client.sendMessage(chatId, "⏳ _Tunggu sebentar ya, saya masih memproses permintaan sebelumnya..._");
       }
+
+      // Inisialisasi buffer per chatId jika belum ada
+      if (!messageBuffers[chatId]) {
+        messageBuffers[chatId] = {
+          texts: [],
+          mediaFiles: [],
+          isSuperadmin,
+          authorId,
+          timer: null
+        };
+      }
+
+      if (rawText) {
+        messageBuffers[chatId].texts.push(rawText);
+      }
+      if (mediaFilePath) {
+        messageBuffers[chatId].mediaFiles.push(mediaFilePath);
+      }
+      messageBuffers[chatId].authorId = authorId;
+      messageBuffers[chatId].isSuperadmin = isSuperadmin;
+
+      // Batalkan timer debounce yang sedang berjalan jika ada pesan baru masuk
+      if (messageBuffers[chatId].timer) {
+        clearTimeout(messageBuffers[chatId].timer);
+      }
+
+      // Jika ada media, beri jendela waktu 2.5 detik untuk menunggu album selesai dikirim oleh WA.
+      // Jika hanya teks, beri waktu 1.5 detik untuk mengantisipasi bubble chat beruntun.
+      const debounceDelay = messageBuffers[chatId].mediaFiles.length > 0 ? 2500 : 1500;
+
+      messageBuffers[chatId].timer = setTimeout(async () => {
+        const buffer = messageBuffers[chatId];
+        delete messageBuffers[chatId];
+
+        if (!buffer || (!buffer.texts.length && !buffer.mediaFiles.length)) return;
+
+        // Kunci proses agar request berikutnya menunggu sampai AI selesai
+        activeProcessing[chatId] = true;
+
+        try {
+          await client.sendMessage(chatId, "⏳ _Sedang diproses oleh Agen Antigravity..._");
+          const combinedText = buffer.texts.join("\n").trim();
+          const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
+          const responseText = await generateContent(
+            modelName,
+            combinedText,
+            buffer.isSuperadmin,
+            chatId,
+            buffer.authorId,
+            buffer.mediaFiles
+          );
+          await sendAiResponse(client, chatId, responseText);
+        } catch (err) {
+          logger.error("[AI Error]", err);
+          if (buffer.isSuperadmin) {
+            const cleanErr = err.message ? err.message.substring(0, 180) : "Kendala sistem";
+            await client.sendMessage(chatId, `⚠️ *Pemberitahuan:* Gagal memproses AI (${cleanErr}). Silakan coba sesaat lagi.`);
+          }
+        } finally {
+          delete activeProcessing[chatId];
+        }
+      }, debounceDelay);
     }
 
   } catch (error) {
