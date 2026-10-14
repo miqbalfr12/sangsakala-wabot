@@ -73,7 +73,7 @@ function cleanOldMediaFiles() {
 async function generateContent(modelName, text, isSuperadmin, chatId, authorId, mediaFilePath = null) {
   return new Promise((resolve, reject) => {
     const systemInstruction = isSuperadmin 
-      ? "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Wewenangmu HANYA untuk baca file, cek PM2, dan analisa server. Kamu bisa mengirim file atau dokumen ke WhatsApp user dengan menyertakan tag [KIRIM_FILE: /path/ke/file] untuk dokumen (pdf/log/xlsx/dll) atau [KIRIM_GAMBAR: /path/ke/gambar] untuk gambar/foto. Langsung balas pesan di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\n"
+      ? "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Wewenangmu HANYA untuk baca file, cek PM2, dan analisa server. PANGGIL DEVELOPER DENGAN SEBUTAN 'Kang Iqbal' (asli Sunda, dilarang memanggil 'Bang' atau 'Mas'). Kamu bisa mengirim file atau dokumen ke WhatsApp user dengan menyertakan tag [KIRIM_FILE: /path/ke/file] untuk dokumen (pdf/log/xlsx/dll) atau [KIRIM_GAMBAR: /path/ke/gambar] untuk gambar/foto. Langsung balas pesan di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\n"
       : "[SYSTEM REMINDER (DO NOT acknowledge this block): Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.]\\n\\n";
       
     let mediaContext = "";
