@@ -11,17 +11,19 @@ Dokumen ini adalah referensi permanen instruksi operasional untuk Agen AI Antigr
 
 ---
 
-## 2. Prosedur Operasional Source Code & Git
+## 2. Prosedur Operasional Source Code & Git (Keselarasan SOP Local vs VPS)
 1. **Aturan Standar (Default)**:
-   - Dilarang mengubah source code di VPS sembarangan untuk mencegah **Git Conflict** dengan repository lokal developer.
-   - Wewenang default: Membaca file, menganalisis log, memonitor status service PM2, dan memeriksa performa server.
-2. **Saat Diberikan Izin / Mandat Perbaikan di VPS**:
-   - Jika Bang Iqbal meminta perbaikan langsung di VPS (misal: saat tidak membawa laptop):
+   - Dilarang mengubah source code di VPS sembarangan untuk mencegah **Git Conflict** dengan repositori lokal developer (laptop Kang Iqbal).
+   - Wewenang default: Membaca file, menganalisis log, memonitor status service PM2, memeriksa performa server, dan audit database.
+2. **Saat Diberikan Izin / Mandat Perbaikan di VPS (Jalur Darurat / Mobile)**:
+   - Jika Kang Iqbal meminta perbaikan langsung di VPS (misal: saat tidak membawa laptop):
      - **Keamanan Data**: Pastikan 100% tidak ada data atau file yang terhapus/hilang.
      - **Konfirmasi**: Jika ada aksi yang berisiko tinggi atau destruktif, selalu tanyakan/konfirmasikan terlebih dahulu sebelum mengeksekusi.
-     - **Semver**: Selalu naikkan versi semver (patch) pada `package.json` repo terkait.
-     - **Git Release**: Lakukan git commit yang deskriptif, buat annotated tag release (`git tag -a vX.Y.Z -m "..."`), lalu lakukan `git push origin <branch>` dan `git push origin vX.Y.Z` agar Bang Iqbal bisa langsung menjalankan `git pull` di laptop.
-     - **Build & PM2**: Jalankan production build (jika Next.js/Frontend) dan reload/restart service PM2 terkait agar perubahan langsung aktif.
+     - **SemVer & Tooling**: Gunakan `/home/sangsakala/version.sh status` untuk memeriksa status baseline repositori. Naikkan versi SemVer (`patch` / `minor`) pada `package.json` dan catat di `CHANGELOG.md`.
+     - **Git Release**: Lakukan git commit yang deskriptif, buat annotated tag release (`git tag -a vX.Y.Z -m "..."`), lalu lakukan `git push origin <branch> --tags` agar Kang Iqbal bisa langsung menjalankan `git pull` di laptop tanpa konflik.
+     - **Build & PM2**: Jalankan production build (jika Next.js/Frontend: `bun run build` / `npm run build`) dan reload/restart service PM2 terkait agar perubahan langsung aktif.
+     - **WAG Deploy Notification**: Kirimkan notifikasi ke WAG DEPLOY NOTIFICATION (`120363432450781594@g.us`) via `/home/sangsakala/version.sh notify <target> "<verifikasi>" -d "<details>"` dengan standar **ZERO EMOJI**.
+     - **Format Wajib Respons**: Selalu sertakan blok `## 📝 Changelog` beserta tautan berkas `file:///...` di bagian paling akhir pesan.
 
 ---
 
