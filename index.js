@@ -603,7 +603,7 @@ app.post("/webhook-kirim", async (req, res) => {
       });
       logger.info(`[${time}][Berhasil][${jenisPost}] Terkirim ke ${chatId}`);
     } else {
-      await client.sendMessage(chatId, pesan);
+      await client.sendMessage(chatId, pesan, { linkPreview: false });
       logger.info(`[${time}][Berhasil][${jenisPost}] Terkirim ke ${chatId}`);
     }
 
