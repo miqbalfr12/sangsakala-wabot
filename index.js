@@ -28,8 +28,16 @@ if (fs.existsSync(envPath)) {
 }
 
 // --- CONFIGURATION ---
+const isProd = process.env.NODE_ENV === "production";
 const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.WABOT_API_KEY || "SANGSAKALA_RAHASIA_123";
+
+// Fail-Fast Startup Guard: WABOT_API_KEY wajib ada di production
+if (isProd && !process.env.WABOT_API_KEY) {
+  logger.error("[FATAL] Fail-Fast: WABOT_API_KEY wajib dikonfigurasi di environment production!");
+  process.exit(1);
+}
+
+const API_KEY = process.env.WABOT_API_KEY || (isProd ? null : "SANGSAKALA_RAHASIA_123");
 
 // RBAC Configuration
 const getList = (envVar) => (process.env[envVar] || "").split(",").map(s => s.trim()).filter(Boolean);
@@ -556,7 +564,7 @@ app.post("/webhook-kirim", async (req, res) => {
   const time = getLogTime();
   const apiKey = req.headers["x-api-key"];
   
-  if (apiKey !== API_KEY) {
+  if (!API_KEY || !apiKey || apiKey !== API_KEY) {
     console.warn(`[${time}][Security] Unauthorized access attempt with IP: ${req.ip}`);
     return res.status(401).json({ success: false, error: "Unauthorized: Invalid API Key" });
   }
@@ -618,7 +626,7 @@ app.post("/cek-nomor", async (req, res) => {
   const time = getLogTime();
   const apiKey = req.headers["x-api-key"];
   
-  if (apiKey !== API_KEY) {
+  if (!API_KEY || !apiKey || apiKey !== API_KEY) {
     return res.status(401).json({ success: false, error: "Unauthorized" });
   }
 
