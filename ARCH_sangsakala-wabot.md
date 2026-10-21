@@ -1,7 +1,9 @@
 # 📲 ARCH: `sangsakala-wabot` — Dokumen Arsitektur Internal
 
 > **Status**: Aktif (Living Document)
+> **Versi SemVer**: `v2.9.21`
 > **Tanggal Dibuat**: 25 September 2026
+> **Terakhir Diperbarui**: 21 Oktober 2026 (Gen-2 SSOT: Exception Handling Puppeteer Poster Gating, Asynchronous Webhook Dispatch)
 > **Penulis Analisis**: Senior Developer (AI Agent)
 > **Scope**: HANYA `sangsakala-wabot`. Sub-project lain diabaikan penuh.
 > **Referensi Kode**: Seluruh analisis merujuk kode aktual yang dibaca dari filesystem.
