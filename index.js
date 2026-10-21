@@ -524,7 +524,12 @@ client.on("message_create", async (msg) => {
         activeProcessing[chatId] = true;
 
         try {
-          await client.sendMessage(chatId, "⏳ _Sedang diproses oleh Agen Antigravity..._");
+          try {
+            await client.sendMessage(chatId, "⏳ _Sedang diproses oleh Agen Antigravity..._");
+          } catch (sendNoticeErr) {
+            logger.warn("[Wabot] Gagal kirim notice pemrosesan:", sendNoticeErr.message);
+          }
+
           const combinedText = buffer.texts.join("\n").trim();
           const modelName = AVAILABLE_MODELS[currentAiModelAlias] || "gemini-flash-latest";
           const responseText = await generateContent(
@@ -540,7 +545,11 @@ client.on("message_create", async (msg) => {
           logger.error("[AI Error]", err);
           if (buffer.isSuperadmin) {
             const cleanErr = err.message ? err.message.substring(0, 180) : "Kendala sistem";
-            await client.sendMessage(chatId, `⚠️ *Pemberitahuan:* Gagal memproses AI (${cleanErr}). Silakan coba sesaat lagi.`);
+            try {
+              await client.sendMessage(chatId, `⚠️ *Pemberitahuan:* Gagal memproses AI (${cleanErr}). Silakan coba sesaat lagi.`);
+            } catch (sendErr) {
+              logger.error("[Wabot Error] Gagal kirim pesan notifikasi error ke chat:", sendErr.message);
+            }
           }
         } finally {
           delete activeProcessing[chatId];
