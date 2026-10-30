@@ -306,6 +306,18 @@ client.on("message_create", async (msg) => {
   try {
     // STOP INFINITY LOOP: Jangan balas pesan dari diri sendiri
     if (msg.fromMe) return;
+
+    // STOP STATUS/STORY & BROADCAST/NEWSLETTER: Abaikan update story, broadcast list, dan saluran
+    const chatId = msg.fromMe ? msg.to : msg.from; // chatId is the thread ID (person or group)
+    const isStatusOrBroadcast = Boolean(
+      msg.isStatus ||
+      msg.broadcast ||
+      msg.from === "status@broadcast" ||
+      msg.to === "status@broadcast" ||
+      (msg.id && msg.id.remote === "status@broadcast") ||
+      (chatId && (chatId === "status@broadcast" || chatId.endsWith("@broadcast") || chatId.endsWith("@newsletter")))
+    );
+    if (isStatusOrBroadcast) return;
     
     const hasMedia = Boolean(msg.hasMedia);
     const rawText = (msg.body || "").trim();
@@ -315,7 +327,6 @@ client.on("message_create", async (msg) => {
     const commandText = rawText.toLowerCase();
     const isCommand = rawText.startsWith("!");
     
-    const chatId = msg.fromMe ? msg.to : msg.from; // chatId is the thread ID (person or group)
     let authorId = msg.author || msg.from; // fallback awal
 
     try {
@@ -344,6 +355,7 @@ client.on("message_create", async (msg) => {
     const isViewer = VIEWERS.includes(authorId);
     const isWhitelist = isSuperadmin || isViewer;
     const isGroup = chatId.endsWith("@g.us");
+    const isPrivate = chatId.endsWith("@c.us") || chatId.endsWith("@lid") || chatId.includes("@s.whatsapp.net");
 
     let isAllowedToChat = false;
     
@@ -353,8 +365,11 @@ client.on("message_create", async (msg) => {
       } else if (RESTRICTED_GROUPS.includes(chatId)) {
         isAllowedToChat = isWhitelist; // Only whitelisted in restricted group
       }
-    } else {
+    } else if (isPrivate) {
       isAllowedToChat = isWhitelist; // Private chat requires whitelist
+    } else {
+      // Bukan group resmi (@g.us) dan bukan direct personal chat (@c.us / @lid) -> drop
+      return;
     }
 
     const canRunCommands = isSuperadmin || (isViewer && isAllowedToChat);

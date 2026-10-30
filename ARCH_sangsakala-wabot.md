@@ -265,23 +265,37 @@ sequenceDiagram
 
 ---
 
-### 3.4 Listener `message_create` — Perintah Debug Internal
+### 3.4 Listener `message_create` — Inbound Ingestion Guard, Debug Commands, & AI Handler
 
-Service ini juga memiliki listener untuk pesan **yang dikirim dari nomor WA bot sendiri** (atau pesan yang masuk ke bot):
+Service ini mendengarkan event `message_create` yang menangkap seluruh pesan masuk, pesan keluar, dan broadcast WhatsApp. Untuk menjaga integritas sistem dan mencegah pemborosan komputasi AI, diterapkan pipeline defensive gating:
 
 ```mermaid
-flowchart LR
-    A["Pesan masuk ke WA Bot\n(atau dikirim dari nomor bot)"] --> B["client.on('message_create')"]
-    B --> C{"msg.body.trim().toLowerCase()"}
-    C -- "!ping" --> D["client.sendMessage(chatId, 'pong 🏓')"]
-    C -- "!wagid\n(dari grup)" --> E["client.sendMessage(chatId, chatId)\n← Print Group ID ke chat"]
-    C -- "!wagid\n(dari personal)" --> F["Balas: 'hanya dapat digunakan di dalam grup'"]
-    C -- "Lainnya" --> G["Abaikan (return)"]
+flowchart TD
+    A["Event message_create"] --> B{"msg.fromMe?"}
+    B -- Ya --> B1["Abaikan (Drop infinity loop)"]
+    B -- Tidak --> C{"isStatus / broadcast / newsletter / status@broadcast?"}
+    C -- Ya --> C1["Abaikan (Drop WhatsApp Story / Channel)"]
+    C -- Tidak --> D{"Teks kosong & tanpa media?"}
+    D -- Ya --> D1["Abaikan (Drop)"]
+    D -- Tidak --> E["Resolve authorId & chatId"]
+    E --> F{"Tipe Chat Valid?<br>(@g.us atau @c.us / @lid)"}
+    F -- Tidak --> F1["Abaikan (Drop non-standard chat)"]
+    F -- Ya --> G{"Perintah Diawali '!'?"}
+    G -- Ya --> H["Command Handler (!ping, !wagid, !help, !exec, !setmodel)"]
+    G -- Tidak --> I{"RBAC Authorized?<br>(Public WAG / Whitelist WAG / Superadmin / Viewer)"}
+    I -- Ya --> J["Debounce Buffer & Dispatch AI (agy)"]
+    I -- Tidak --> K["Silent Drop"]
 ```
 
-**Fungsi praktis:**
-- `!ping` → Health check: verifikasi bot masih responsif
-- `!wagid` → Utility penting: mendapatkan ID grup WhatsApp (`@g.us`) yang diperlukan saat mengkonfigurasi `nomor` tujuan broadcast ke grup panitia
+**Guard Kritis yang Diterapkan:**
+1. **Loop Prevention**: Mengabaikan pesan dari bot sendiri (`msg.fromMe`).
+2. **Status/Story & Broadcast Drop**: Mengabaikan `msg.isStatus`, `msg.broadcast`, `status@broadcast`, serta JID `@broadcast` dan `@newsletter` agar bot tidak merespons update status kontak atau feed saluran.
+3. **Chat Scope Gating**: Hanya memproses direct message personal (`@c.us`, `@lid`) atau group chat (`@g.us`).
+4. **Utility Commands**:
+   - `!ping` → Health check: verifikasi bot masih responsif.
+   - `!wagid` → Utility: mendapatkan JID grup WhatsApp (`@g.us`).
+   - `!models` & `!setmodel` → Model switching untuk Superadmin.
+   - `!exec` → Eksekusi remote terminal Linux untuk Superadmin.
 
 ---
 
