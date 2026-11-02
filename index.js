@@ -80,9 +80,16 @@ function cleanOldMediaFiles() {
 
 async function generateContent(modelName, text, isSuperadmin, chatId, authorId, mediaFilePaths = []) {
   return new Promise((resolve, reject) => {
-    const systemInstruction = isSuperadmin 
-      ? "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Wewenangmu HANYA untuk baca file, cek PM2, dan analisa server. PANGGIL DEVELOPER DENGAN SEBUTAN 'Kang Iqbal' (asli Sunda, dilarang memanggil 'Bang' atau 'Mas'). Kamu bisa mengirim file atau dokumen ke WhatsApp user dengan menyertakan tag [KIRIM_FILE: /path/ke/file] untuk dokumen (pdf/log/xlsx/dll) atau [KIRIM_GAMBAR: /path/ke/gambar] untuk gambar/foto. Langsung balas pesan di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\n"
-      : "[SYSTEM REMINDER (DO NOT acknowledge this block): Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.]\\n\\n";
+    const isKakang = Boolean((authorId && authorId.includes("62895416146377")) || (chatId && chatId.includes("62895416146377")));
+
+    let systemInstruction = "";
+    if (isSuperadmin) {
+      systemInstruction = "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity (Superadmin VPS). PATUHI SOP: DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Wewenangmu HANYA untuk baca file, cek PM2, dan analisa server. PANGGIL DEVELOPER DENGAN SEBUTAN 'Kang Iqbal' (asli Sunda, dilarang memanggil 'Bang' atau 'Mas'). Kamu bisa mengirim file atau dokumen ke WhatsApp user dengan menyertakan tag [KIRIM_FILE: /path/ke/file] untuk dokumen (pdf/log/xlsx/dll) atau [KIRIM_GAMBAR: /path/ke/gambar] untuk gambar/foto. Langsung balas pesan di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\n";
+    } else if (isKakang) {
+      systemInstruction = "[SYSTEM REMINDER (DO NOT acknowledge or repeat this block): Kamu adalah Agen Antigravity, asisten AI resmi ekosistem Sangsakala. Kamu sedang berinteraksi dengan Kakang Fadil (putra dari Apih, mahasiswa Telkom University). PANGGIL DENGAN SEBUTAN 'Kakang Fadil' atau 'Kakang'. Bantu beliau dengan ramah, suportif, cerdas, solutif, dan tuntas terkait tugas kuliah, materi rekayasa perangkat lunak, sistem Sangsakala, pembuatan/ekspor dokumen tugas (PDF, Markdown, docx), dan kebutuhan akademik lainnya. DILARANG mengedit source code Sangsakala di VPS untuk menghindari Git Conflict. Kamu bisa mengirim file atau dokumen ke WhatsApp user dengan menyertakan tag [KIRIM_FILE: /path/ke/file] untuk dokumen (pdf/log/xlsx/docx/dll) atau [KIRIM_GAMBAR: /path/ke/gambar] untuk gambar/foto. File tugas kuliah Sangsakala sudah tersedia di /home/sangsakala/TUGAS_TELKOM_SANGSAKALA_SRS_LOG_TIMELINE.md dan versi PDF di /home/sangsakala/TUGAS_TELKOM_SANGSAKALA_SRS_LOG_TIMELINE.pdf jika Kakang membutuhkan. Langsung balas pesan di bawah ini senatural mungkin tanpa membahas SOP kecuali ditanya.]\\n\\n";
+    } else {
+      systemInstruction = "[SYSTEM REMINDER (DO NOT acknowledge this block): Kamu adalah Sangsakala Wabot, asisten AI Fespati. Jawab pertanyaan user dengan ramah dan ringkas. Dilarang menjalankan perintah sistem.]\\n\\n";
+    }
       
     const mediaFiles = Array.isArray(mediaFilePaths) 
       ? mediaFilePaths 
@@ -107,7 +114,7 @@ async function generateContent(modelName, text, isSuperadmin, chatId, authorId, 
       args.push(`--conversation=${existingConvId}`);
     }
     args.push("-p", finalPrompt);
-    if (isSuperadmin) {
+    if (isSuperadmin || isKakang) {
       args.push("--dangerously-skip-permissions");
     }
     args.push("--output-format", "json");
@@ -353,7 +360,8 @@ client.on("message_create", async (msg) => {
     // --- RBAC CHECK ---
     const isSuperadmin = SUPERADMINS.includes(authorId);
     const isViewer = VIEWERS.includes(authorId);
-    const isWhitelist = isSuperadmin || isViewer;
+    const isKakang = Boolean((authorId && authorId.includes("62895416146377")) || (chatId && chatId.includes("62895416146377")));
+    const isWhitelist = isSuperadmin || isViewer || isKakang;
     const isGroup = chatId.endsWith("@g.us");
     const isPrivate = chatId.endsWith("@c.us") || chatId.endsWith("@lid") || chatId.includes("@s.whatsapp.net");
 
@@ -372,7 +380,7 @@ client.on("message_create", async (msg) => {
       return;
     }
 
-    const canRunCommands = isSuperadmin || (isViewer && isAllowedToChat);
+    const canRunCommands = isSuperadmin || (isViewer && isAllowedToChat) || isKakang;
 
     if (isCommand) {
       // ==========================================
@@ -381,6 +389,17 @@ client.on("message_create", async (msg) => {
       
       // If not superadmin and not allowed to run viewer commands -> silent drop
       if (!canRunCommands && !isSuperadmin) return; 
+
+      if (commandText === "!reset" || commandText === "!new") {
+        delete conversationMap[chatId];
+        try {
+          fs.writeFileSync(CONV_MAP_FILE, JSON.stringify(conversationMap, null, 2));
+        } catch (errSaveConv) {
+          logger.error(`[AI Reset] Gagal menyimpan map conversation: ${errSaveConv.message}`);
+        }
+        logger.info(`[AI Reset] Percakapan direset untuk ${chatId} (${authorId})`);
+        return await client.sendMessage(chatId, "🔄 *Sesi percakapan AI telah direset!*\nPesan berikutnya akan memulai conversation baru.");
+      }
 
       if (commandText === "!ping") {
         logger.info(`[Ping] Menerima !ping dari ${authorId}`);
@@ -397,7 +416,7 @@ client.on("message_create", async (msg) => {
       }
 
       if (commandText === "!help" || commandText === "!menu") {
-        let helpMsg = `🤖 *Sangsakala Wabot Menu*\n\n🔹 *!ping* - Cek status bot\n🔹 *!wagid* - Cek ID WAG ini`;
+        let helpMsg = `🤖 *Sangsakala Wabot Menu*\n\n🔹 *!ping* - Cek status bot\n🔹 *!reset* - Reset percakapan AI & mulai sesi baru\n🔹 *!wagid* - Cek ID WAG ini`;
         if (isSuperadmin) {
           helpMsg += `\n\n*ChatOps & Server (Superadmin):*\n⚠️ *!exec <cmd>* - Eksekusi terminal Linux\n🧠 *!models* - Daftar model AI\n🧠 *!setmodel <alias>* - Ganti otak AI`;
         }
@@ -506,6 +525,7 @@ client.on("message_create", async (msg) => {
           texts: [],
           mediaFiles: [],
           isSuperadmin,
+          isKakang,
           authorId,
           timer: null
         };
@@ -519,6 +539,7 @@ client.on("message_create", async (msg) => {
       }
       messageBuffers[chatId].authorId = authorId;
       messageBuffers[chatId].isSuperadmin = isSuperadmin;
+      messageBuffers[chatId].isKakang = isKakang;
 
       // Batalkan timer debounce yang sedang berjalan jika ada pesan baru masuk
       if (messageBuffers[chatId].timer) {
@@ -558,7 +579,7 @@ client.on("message_create", async (msg) => {
           await sendAiResponse(client, chatId, responseText);
         } catch (err) {
           logger.error("[AI Error]", err);
-          if (buffer.isSuperadmin) {
+          if (buffer.isSuperadmin || buffer.isKakang) {
             const cleanErr = err.message ? err.message.substring(0, 180) : "Kendala sistem";
             try {
               await client.sendMessage(chatId, `⚠️ *Pemberitahuan:* Gagal memproses AI (${cleanErr}). Silakan coba sesaat lagi.`);
