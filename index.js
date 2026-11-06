@@ -209,10 +209,32 @@ async function sendAiResponse(client, chatId, responseText) {
     return await client.sendMessage(chatId, cleanText || responseText);
   }
 
+  // Validasi keamanan path agar tidak mengekspos kredensial atau file sensitif sistem
+  const isSafeSendPath = (targetPath) => {
+    try {
+      const resolved = path.resolve(targetPath);
+      const forbiddenKeywords = [
+        ".env",
+        "id_rsa",
+        ".ssh",
+        "/etc/shadow",
+        "/etc/passwd",
+        "\\etc\\passwd"
+      ];
+      if (forbiddenKeywords.some((kw) => resolved.toLowerCase().includes(kw))) {
+        logger.warn(`[SECURITY] Percobaan pengiriman file sensitif diblokir: ${resolved}`);
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   // Jika ada file yang perlu dikirim
   for (let i = 0; i < filesToSend.length; i++) {
     const item = filesToSend[i];
-    if (fs.existsSync(item.path)) {
+    if (fs.existsSync(item.path) && isSafeSendPath(item.path)) {
       try {
         const media = MessageMedia.fromFilePath(item.path);
         
@@ -454,6 +476,31 @@ client.on("message_create", async (msg) => {
       if (rawText.startsWith("!exec ")) {
         const cmdToRun = rawText.substring(6).trim();
         if (!cmdToRun) return await client.sendMessage(chatId, "❌ Perintah tidak boleh kosong.");
+
+        // Whitelist Perintah Aman ChatOps Server (Monitoring & Non-Destructive)
+        const isAllowedCmd = (cmd) => {
+          const allowedPrefixes = [
+            "pm2 status",
+            "pm2 list",
+            "pm2 logs",
+            "git status",
+            "git log",
+            "df -h",
+            "free -m",
+            "uptime",
+            "node -v",
+            "bun -v"
+          ];
+          const trimmed = cmd.toLowerCase().trim();
+          return allowedPrefixes.some((p) => trimmed === p || trimmed.startsWith(p + " ") || trimmed.startsWith(p + " --"));
+        };
+
+        if (!isAllowedCmd(cmdToRun)) {
+          return await client.sendMessage(
+            chatId,
+            `🚫 *Akses Perintah Ditolak*\nPerintah \`${cmdToRun}\` tidak terdaftar dalam whitelist ChatOps yang diizinkan.\n\n_Whitelist yang diizinkan: pm2 status, pm2 logs, git status, git log, df -h, free -m, uptime, node -v, bun -v_`
+          );
+        }
         
         await client.sendMessage(chatId, `⏳ _Sedang mengeksekusi di server..._\n\`> ${cmdToRun}\``);
         
