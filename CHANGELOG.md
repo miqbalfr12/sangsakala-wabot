@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.25] - 2026-11-20
+### Changed
+- fix(wabot): auto-recover detached puppeteer frame and handle disconnected events
+
 ## [2.9.24] - 2026-11-06
 ### Changed
 - fix(security): restrict exec to monitoring whitelist and sanitize file exfiltration paths
