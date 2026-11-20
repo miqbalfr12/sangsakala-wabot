@@ -280,12 +280,39 @@ const AVAILABLE_MODELS = {
 
 const app = express();
 
+let isWhatsAppReady = false;
+
+function checkAndRecoverFromCrash(error) {
+  if (!error || !error.message) return;
+  const msg = error.message;
+  if (
+    msg.includes("detached Frame") ||
+    msg.includes("Session closed") ||
+    msg.includes("Target closed") ||
+    msg.includes("Execution context was destroyed") ||
+    msg.includes("Protocol error")
+  ) {
+    logger.error(`[FATAL] Puppeteer context invalid/detached: "${msg}". Memicu auto-restart proses via PM2...`);
+    setTimeout(() => {
+      process.exit(1);
+    }, 1500);
+  }
+}
+
 // Diagnostic & Health Check Endpoint
-app.get(["/", "/health"], (req, res) => {
+app.get(["/", "/health"], async (req, res) => {
+  let waState = "UNKNOWN";
+  try {
+    waState = await client.getState();
+  } catch (e) {
+    waState = isWhatsAppReady ? "ERROR_CHECKING_STATE" : "DISCONNECTED";
+  }
   res.json({
-    status: "ok",
+    status: isWhatsAppReady ? "ok" : "degraded",
     service: "sangsakala-wabot",
     version: pkg.version,
+    whatsappReady: isWhatsAppReady,
+    whatsappState: waState,
     timestamp: new Date().toISOString()
   });
 });
@@ -325,7 +352,24 @@ client.on("qr", (qr) => {
 });
 
 client.on("ready", () => {
+ isWhatsAppReady = true;
  logger.info("WhatsApp Client sudah SIAP dan TERHUBUNG!");
+});
+
+client.on("authenticated", () => {
+ logger.info("WhatsApp Client berhasil diautentikasi (LocalAuth session aktif)!");
+});
+
+client.on("auth_failure", (msg) => {
+ isWhatsAppReady = false;
+ logger.error(`[WA Auth Failure] Autentikasi WhatsApp gagal: ${msg}. Restarting process in 3s...`);
+ setTimeout(() => process.exit(1), 3000);
+});
+
+client.on("disconnected", (reason) => {
+ isWhatsAppReady = false;
+ logger.warn(`[WA Disconnected] Sesi WhatsApp terputus: ${reason}. Restarting process in 3s for auto-recovery...`);
+ setTimeout(() => process.exit(1), 3000);
 });
 
 const activeProcessing = {};
@@ -710,6 +754,7 @@ app.post("/webhook-kirim", async (req, res) => {
     return res.status(200).json({success: true, message: "Pesan berhasil dikirim!"});
   } catch (error) {
     logger.error(`[${time}][Error][${jenisPost}] Gagal mengirim pesan ke ${nomor}:`, error.message);
+    checkAndRecoverFromCrash(error);
     return res.status(500).json({success: false, error: error.message});
   }
 });
